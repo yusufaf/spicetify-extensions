@@ -1,7 +1,7 @@
 {
   "name": "spicetify-extensions",
   "private": true,
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
     "test": "node tools/test-extensions.mjs && node --test \"tools/test/*.test.mjs\" && node tools/sync-shared.mjs --check && pnpm -C tools/compat test",
     "sync": "node tools/sync-shared.mjs",
