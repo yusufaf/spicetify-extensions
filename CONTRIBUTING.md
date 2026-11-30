@@ -4,7 +4,7 @@ Contributions are welcome. Each extension is one JavaScript file with no build s
 
 ## Getting started
 
-1. Fork and clone the repository, then run `bun install` at the root. That installs the commit hooks.
+1. Fork and clone the repository, then run `bun install` at the root. That installs the commit hooks. You need [Bun](https://bun.com) (the version in `package.json#packageManager`) and Node 22+: Bun installs packages and runs scripts, and Node runs the tests.
 2. Copy or symlink `extensions/<name>/<file>.js` into your Spicetify Extensions folder:
    - **Windows:** `%APPDATA%\spicetify\Extensions\`
    - **macOS/Linux:** `~/.config/spicetify/Extensions/`

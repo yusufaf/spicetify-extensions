@@ -35,6 +35,14 @@ jobs:
         with:
           bun-version-file: site/package.json
 
+      # --frozen-lockfile alone passes when bun.lock is missing (it installs
+      # unlocked), so check it is committed and current first.
+      - name: Check bun.lock is committed and current
+        run: |
+          test -f bun.lock
+          bun install --lockfile-only
+          test -z "$(git status --porcelain)" || { git status --short; exit 1; }
+
       - name: Install deps
         run: bun install --frozen-lockfile
 
