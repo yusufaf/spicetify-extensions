@@ -4,7 +4,7 @@ Contributions are welcome. Each extension is one JavaScript file with no build s
 
 ## Getting started
 
-1. Fork and clone the repository, then run `pnpm install` at the root. That installs the commit hooks.
+1. Fork and clone the repository, then run `bun install` at the root. That installs the commit hooks. You need [Bun](https://bun.com) (the version in `package.json#packageManager`) and Node 22+: Bun installs packages and runs scripts, and Node runs the tests.
 2. Copy or symlink `extensions/<name>/<file>.js` into your Spicetify Extensions folder:
    - **Windows:** `%APPDATA%\spicetify\Extensions\`
    - **macOS/Linux:** `~/.config/spicetify/Extensions/`
@@ -14,7 +14,7 @@ A symlink means your edits are picked up by reloading Spotify (Ctrl+R with DevTo
 
 ## Checks
 
-`pnpm test` at the root syntax-checks every extension and runs the unit tests in each extension's `test/` folder. The pre-commit hook runs it too. Most behavior can only be checked in the running client; each extension's `tests.live.md` lists what to try.
+`bun run test` at the root syntax-checks every extension and runs the unit tests in each extension's `test/` folder. The pre-commit hook runs it too. Most behavior can only be checked in the running client; each extension's `tests.live.md` lists what to try.
 
 Test against both light and dark Spicetify themes when you change styles.
 

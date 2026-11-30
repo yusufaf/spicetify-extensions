@@ -24,23 +24,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          package_json_file: site/package.json
-
+      # Node still runs Astro and the scripts; Bun installs and runs scripts.
       - name: Set node LTS
         uses: actions/setup-node@v7
         with:
           node-version: lts/*
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: site/package.json
+
+      # --frozen-lockfile alone passes when bun.lock is missing (it installs
+      # unlocked), so check it is committed and current first.
+      - name: Check bun.lock is committed and current
+        run: |
+          test -f bun.lock
+          bun install --lockfile-only
+          test -z "$(git status --porcelain)" || { git status --short; exit 1; }
 
       - name: Install deps
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Build site
-        run: pnpm run build
+        run: bun run build
 
       - name: Check links in the built site
         uses: lycheeverse/lychee-action@v2

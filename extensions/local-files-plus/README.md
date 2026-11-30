@@ -83,8 +83,8 @@ tags aren't read yet.
 No build step — `local-files-plus.js` is the whole extension.
 
 ```bash
-pnpm test          # syntax check, then the parser and matching tests in test/
-pnpm install        # installs husky hooks
+bun run test       # syntax check, then the parser and matching tests in test/
+bun install         # installs husky hooks
 ```
 
 The tag parsers are pure functions (`ArrayBuffer` in, plain objects out) and run

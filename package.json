@@ -1,12 +1,13 @@
 {
   "name": "spicetify-extensions",
   "private": true,
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": [],
   "scripts": {
-    "test": "node tools/test-extensions.mjs && node --test \"tools/test/*.test.mjs\" && node tools/sync-shared.mjs --check && pnpm -C tools/compat test",
+    "test": "node tools/test-extensions.mjs && node --test \"tools/test/*.test.mjs\" && node tools/sync-shared.mjs --check && bun run --cwd tools/compat test",
     "sync": "node tools/sync-shared.mjs",
-    "compat": "pnpm -C tools/compat compat",
-    "site": "pnpm -C site",
+    "compat": "bun run --cwd tools/compat compat",
+    "site": "bun run --cwd site",
     "prepare": "husky"
   },
   "devDependencies": {

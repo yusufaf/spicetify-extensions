@@ -9,7 +9,7 @@ A single-file Spicetify (Spotify desktop client) extension: `enhanced-pins.js` (
 ## Commands
 
 ```bash
-pnpm test        # from the repo root: syntax-checks every extension, including enhanced-pins.js
+bun run test     # from the repo root: syntax-checks every extension, including enhanced-pins.js
 spicetify apply  # reload Spotify with current extension file
 ```
 

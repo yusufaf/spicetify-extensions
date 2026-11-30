@@ -8,7 +8,7 @@ A single-file Spicetify extension (`listening-list.js`, ~1750 lines, no build st
 
 ## Commands
 
-Run from the repo root: `pnpm test` (syntax-checks every extension, including `node --check listening-list.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check listening-list.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 

@@ -8,7 +8,7 @@ A single-file Spicetify extension (`producers.js`, no build step) that adds a Pr
 
 ## Commands
 
-Run from the repo root: `pnpm test` (syntax-checks every extension and runs this one's `test/*.test.js`: `helpers` and `credits`). Commits and releases: see the repo-root CLAUDE.md. release-please bumps the version markers in `producers.js` and `version.txt`; the Marketplace entry is in the repo-root `manifest.json`.
+Run from the repo root: `bun run test` (syntax-checks every extension and runs this one's `test/*.test.js`: `helpers` and `credits`). Commits and releases: see the repo-root CLAUDE.md. release-please bumps the version markers in `producers.js` and `version.txt`; the Marketplace entry is in the repo-root `manifest.json`.
 
 ## Testing in the real client
 

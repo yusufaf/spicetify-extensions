@@ -11,7 +11,7 @@ The v1 design, decisions, and spike findings are in `docs/superpowers/specs/2026
 ## Commands
 
 ```bash
-pnpm test        # from the repo root: syntax-checks every extension and runs smart-add's test/*.test.js
+bun run test     # from the repo root: syntax-checks every extension and runs smart-add's test/*.test.js
 ```
 
 - Pure logic (parsing, grouping, pruning, freshness, URI extraction) is exported through the `module.exports` guard at the end of `smart-add.js` and unit-tested in `test/`. In Spotify the guard calls `saMain()` instead. Add new pure functions to that export list and test them there.

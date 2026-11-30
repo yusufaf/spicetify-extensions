@@ -9,7 +9,7 @@ All the extensions live in one repository, [spicetify-extensions](https://github
 
 - [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint through a husky hook
 - [release-please](https://github.com/googleapis/release-please) for versions and changelogs, with a separate version and changelog per extension, so versions are never bumped by hand
-- pnpm as the package manager
+- Bun as the package manager and script runner, with Node running the tests and the site build
 - one array `manifest.json` at the repository root, which Spicetify Marketplace reads
 
 ## Tooling

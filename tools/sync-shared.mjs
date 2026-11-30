@@ -76,7 +76,7 @@ function main() {
   }
 
   if (check && drifted.length) {
-    console.error(`Shared blocks out of date in:\n${drifted.map((f) => `  ${f}`).join('\n')}\nRun pnpm sync.`);
+    console.error(`Shared blocks out of date in:\n${drifted.map((f) => `  ${f}`).join('\n')}\nRun bun run sync.`);
     failed = true;
   } else if (!check) {
     console.log(drifted.length ? `Synced ${drifted.join(', ')}` : 'Shared blocks already up to date.');

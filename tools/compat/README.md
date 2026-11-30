@@ -14,11 +14,11 @@ It checks every extension listed in the root `manifest.json` of this repo.
 
 Requires Node 22+, Windows, Spicetify, and Spotify launched with a debug port (`spotify_launch_flags = --remote-debugging-port=9222` in `config-xpui.ini`).
 
-Run these from `tools/compat` (or use `pnpm compat <command>` from the repo root):
+Run these from `tools/compat` (or use `bun run compat <command>` from the repo root):
 
 ```sh
 cp compat.local.example.json compat.local.json   # then edit routes and expectations
-pnpm compat baseline                             # index the installed build as last-known-good
+bun run compat baseline                          # index the installed build as last-known-good
 ```
 
 `compat.local.json` is gitignored. It names the pages `check` opens (`routes`) and which extensions should find something on each page (`expect`).
@@ -28,12 +28,12 @@ pnpm compat baseline                             # index the installed build as 
 Spotify's own updater should stay blocked, so you update when you choose to. Blocking means a read-only `%LOCALAPPDATA%\Spotify\Update` with a Deny ACL for your user.
 
 1. An issue from `watch` says a new Spotify build or Spicetify release is out.
-2. Once it says Spicetify claims support, run `pnpm compat scan`. Anything marked `BROKEN` will need a fix after updating.
+2. Once it says Spicetify claims support, run `bun run compat scan`. Anything marked `BROKEN` will need a fix after updating.
 3. Update:
    1. `spicetify upgrade`
    2. Run the installer that `scan` saved under `%LOCALAPPDATA%\spicetify-compat\installers`. You may need to lift the Deny ACL on the `Update` folder first; put it back afterwards.
    3. `spicetify backup apply`
-4. Run `pnpm compat check`. When nothing fails, run `pnpm compat check --record` and commit `state/verified.json`.
+4. Run `bun run compat check`. When nothing fails, run `bun run compat check --record` and commit `state/verified.json`.
 5. If an extension fails, fix it under `extensions/` (the `spicetify-live-test` skill helps) and run `check` again. To roll back, reinstall the previous saved installer and the previous Spicetify version.
 
 ## Health hook contract
