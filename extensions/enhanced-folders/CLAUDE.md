@@ -16,7 +16,7 @@ spicetify config extensions enhanced-folders.js          # first time only
 spicetify apply                                          # reload Spotify with changes
 ```
 
-- Run `pnpm test` from the repo root: it only syntax-checks (`node --check`) this extension; there are no unit tests. Verification is manual: `spicetify apply`, then open DevTools (`Ctrl+Shift+J`, needs `spicetify enable-devtools`) and look for `[Enhanced Folders]`-prefixed console output. Boot success logs `[Enhanced Folders] Booted.`
+- Run `bun run test` from the repo root: it only syntax-checks (`node --check`) this extension; there are no unit tests. Verification is manual: `spicetify apply`, then open DevTools (`Ctrl+Shift+J`, needs `spicetify enable-devtools`) and look for `[Enhanced Folders]`-prefixed console output. Boot success logs `[Enhanced Folders] Booted.`
 - **Commits and releases** follow the repo-root CLAUDE.md (use `enhanced-folders` as the commit scope). Don't hand-edit version numbers or `CHANGELOG.md`; release-please owns the version at the repo root.
 
 ## Architecture

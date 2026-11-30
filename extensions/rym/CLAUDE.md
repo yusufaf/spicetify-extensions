@@ -9,7 +9,7 @@ Single-file Spicetify extension. `rym-integration.js` is the entire product — 
 ## Commands
 
 ```bash
-pnpm test              # from the repo root: syntax-checks every extension, including rym-integration.js; no unit tests for rym
+bun run test           # from the repo root: syntax-checks every extension, including rym-integration.js; no unit tests for rym
 spicetify apply        # reload Spotify with local changes (after copying the file, see below)
 ```
 

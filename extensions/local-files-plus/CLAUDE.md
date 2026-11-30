@@ -8,7 +8,7 @@ A single-file Spicetify extension (`local-files-plus.js`, ~1700 lines, no build 
 
 ## Commands
 
-Run from the repo root: `pnpm test` (syntax-checks every extension and runs this one's `node:test` suites in `test/`: parsers, matching helpers, single-instance). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension and runs this one's `node:test` suites in `test/`: parsers, matching helpers, single-instance). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 

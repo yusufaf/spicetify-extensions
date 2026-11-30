@@ -8,7 +8,7 @@ A single-file Spicetify extension (`album-length.js`, ~1100 lines, no build step
 
 ## Commands
 
-Run from the repo root: `pnpm test` (syntax-checks every extension, including `node --check album-length.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check album-length.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 

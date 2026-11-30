@@ -33,19 +33,19 @@ To change an extension's page, edit its README. `docs.yml` rebuilds and deploys 
 
 ## Development
 
-Uses pnpm. Run these in `site/`, or as `pnpm -C site <script>` from the repo root.
+Uses Bun. Run these in `site/`, or as `bun run site <script>` from the repo root.
 
 ```bash
-pnpm install
-pnpm dev         # sync extension pages, then start the dev server
-pnpm build       # sync, then build to dist/
-pnpm preview     # serve the built site
-pnpm sync        # regenerate extension pages without building
-pnpm test        # vitest (transformReadme, ogImage)
-pnpm typecheck   # astro check
+bun install
+bun run dev      # sync extension pages, then start the dev server
+bun run build    # sync, then build to dist/
+bun run preview  # serve the built site
+bun run sync     # regenerate extension pages without building
+bun run test     # vitest (transformReadme, ogImage)
+bun run typecheck # astro check
 ```
 
-`pnpm typecheck` needs the generated files, so run `pnpm sync` (or `pnpm dev`) first on a
+`bun run typecheck` needs the generated files, so run `bun run sync` (or `bun run dev`) first on a
 fresh clone. `src/data/extensions.generated.json` is gitignored.
 
 ## Adding an extension

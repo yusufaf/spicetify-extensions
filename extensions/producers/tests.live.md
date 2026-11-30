@@ -12,7 +12,7 @@ Use the `spicetify-live-test` skill for CDP mechanics (eval, screenshot, console
 
 ## Smoke test (after every edit)
 
-1. `pnpm test`.
+1. `bun run test`.
 2. Inject or reload; console (filter `Producers`) shows `[Producers] vX initialized, N cached tracks.` and no `[Producers]` errors.
 3. Open an album; screenshot.
 
