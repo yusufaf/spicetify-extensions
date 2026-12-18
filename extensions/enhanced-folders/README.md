@@ -13,7 +13,7 @@ Add custom images, descriptions, and inline rename to Spotify playlist folders �
 
 ## Features
 
-- **Custom image per folder** — replaces the default folder icon in Your Library with any image you upload (auto-cropped to a 354px JPEG, ~150 KB), in list and grid views, narrow and expanded sidebar (Compact list shows no artwork, so there only the description applies)
+- **Custom image per folder** — replaces the default folder icon in Your Library with any image you upload (auto-cropped to a 354px JPEG, ~150 KB), in list and grid views, with the sidebar collapsed, narrow or expanded (Compact list shows no artwork, so there only the description applies)
 - **Custom description** — free-text per folder, shown as a hover tooltip on the folder's row or card
 - **Inline rename** — change the folder name from the same dialog (uses `Spicetify.Platform.RootlistAPI.renameFolder`, no need to open Spotify's separate Rename dialog)
 - **Folders filter chip** — a **Folders** chip in the sidebar filter bar (next to Playlists, Albums, …) that swaps the library list for a folders-only view; click a folder to expand its playlists inline. Click any native chip to return to Spotify's list
@@ -98,7 +98,7 @@ The export format is a single JSON document keyed by folder ID:
 
 ## Compatibility
 
-Tested against Spotify desktop on Windows with the YourLibraryX sidebar in every view (compact/default list and grid, narrow and expanded), including Spotify 1.3.4.258 and 1.3.6.1921. That build dropped the mapped `main-yourLibraryX-*` classes, so each lookup below tries the older selectors first and then falls back to the 1.3.4 structure. Selectors used:
+Tested against Spotify desktop on Windows with the YourLibraryX sidebar in every view (compact/default list and grid; collapsed, narrow and expanded sidebar), including Spotify 1.3.4.258 and 1.3.6.1921. Spotify 1.3.4.258 dropped the mapped `main-yourLibraryX-*` classes, so each lookup below tries the older selectors first and then falls back to the 1.3.4 structure. Selectors used:
 - Row lookup: one pass over every element whose id starts with `listrow-title-` (list rows), `card-title-` (default grid cards) or `onClickHint` (both) and ends in a `:folder:<id>` URI → `.closest('.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]')`. Folders only render in Your Library (there is no folder page or Home card), so that is the only surface decorated
 - Artwork slot: `.x-entityImage-imageContainer` / `.main-cardImage-imageWrapper` / `.main-yourLibraryX-listItemArtwork` / `.main-yourLibraryX-rowImage` / `[data-testid="entity-image"]` (first match wins). On 1.3.4+, where the row is an Encore ListRow or Card: the first `svg`/`img` not inside a button in `[class*="list-row__header-side"]` (list) or `[data-encore-id="card"]` (grid), at least 32px square, climbing through the ancestors with the same box as its wrapper to the outermost one with rounded corners (the artwork box), else the nearest one that clips overflow. The icon's wrapper is hidden under the image
 - Rootlist enumeration: `Spicetify.Platform.RootlistAPI.getContents()`
