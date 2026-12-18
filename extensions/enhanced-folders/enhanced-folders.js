@@ -807,40 +807,125 @@
   //#endregion
 
   //#region Sidebar decoration
-  /** Compose the set of URI formats Spotify might key its listrow-title id by. */
-  function uriVariants(uri) {
-    const out = new Set();
-    if (uri) out.add(uri);
-    const id = folderIdFromUri(uri);
-    if (id) {
-      out.add(`spotify:folder:${id}`);
-      const user = Spicetify.Platform?.username;
-      if (user) out.add(`spotify:user:${user}:folder:${id}`);
-    }
-    return [...out];
+  /**
+   * Prefixes of the ids Spotify puts on an element inside each library item,
+   * followed by the item's URI. List rows carry `listrow-title-<uri>`, grid
+   * cards carry `card-title-<uri>` (default grid only), and both carry the
+   * visually hidden `onClickHint<uri>`.
+   */
+  const ROW_ID_PREFIXES = ["listrow-title-", "card-title-", "onClickHint"];
+  const ROW_SELECTOR =
+    '.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]';
+  const ROW_ANCHOR_SELECTOR = ROW_ID_PREFIXES.map((p) => `[id^="${p}"]`).join(
+    ", "
+  );
+  /** Marks the native folder icon (or its wrapper) we hid under an image. */
+  const HIDDEN_ICON_CLASS = "ef-hidden-icon";
+  /** Marks a slot whose inline `position: relative` we set. */
+  const POSITIONED_ATTR = "data-ef-positioned";
+  /** Marks a row whose `title` tooltip we set; holds the row's own title. */
+  const TITLE_ATTR = "data-ef-title";
+  /** The `title` value we set, to tell it apart from one React wrote since. */
+  const TITLE_SET_ATTR = "data-ef-title-set";
+  /** Our image in a pre-1.3.4 legacy slot, which keeps the old z-index. */
+  const LEGACY_IMG_CLASS = "ef-folder-img-legacy";
+  /** Smallest artwork tile in the sidebar is 48px; anything under this is a badge. */
+  const MIN_ARTWORK_PX = 32;
+
+  /**
+   * Where library rows live. Folders render only in Your Library, and the same
+   * anchor ids appear elsewhere (Now Playing, queue), so stay inside it. Falls
+   * back to the document on builds without these hooks.
+   * @returns {ParentNode}
+   */
+  function libraryRoot() {
+    return (
+      document.getElementById("Desktop_LeftSidebar_Id") ||
+      document.querySelector(".YourLibraryX") ||
+      document.querySelector(".main-yourLibraryX-libraryRootlist") ||
+      document
+    );
   }
 
   /**
-   * Find the sidebar row element for a folder URI. Spotify tags each row with
-   * an inner element `#listrow-title-<uri>`, but the URI prefix (user-scoped
-   * vs plain) varies between API surfaces, so we try several variants.
-   * @returns {HTMLElement | null}
+   * Folder ID from a row anchor id such as `onClickHintspotify:user:x:folder:<id>`.
+   * @param {string | undefined} anchorId
    */
-  function findRowForUri(uri) {
-    for (const variant of uriVariants(uri)) {
-      // getElementById bypasses CSS.escape quirks with `:` in IDs
-      const titleEl = document.getElementById(`listrow-title-${variant}`);
-      if (titleEl) {
-        const row = titleEl.closest(
-          '.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]'
-        );
-        if (row) return /** @type {HTMLElement} */ (row);
-      }
-    }
-    return null;
+  function folderIdFromAnchor(anchorId) {
+    const m = /:folder:([0-9a-f]+)$/i.exec(anchorId || "");
+    return m ? m[1] : null;
   }
 
-  /** Locate the artwork box inside a folder row (where the icon currently lives). */
+  /**
+   * A stored entry as decoration may use it, or null when it isn't an object.
+   * Import only checks the store's top-level shape, so an entry or its fields
+   * can be anything; fields of the wrong type count as unset.
+   * @param {unknown} entry
+   * @returns {FolderData | null}
+   */
+  function usableEntry(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const { image, description } = /** @type {Record<string, unknown>} */ (entry);
+    return {
+      image: typeof image === "string" && image ? image : undefined,
+      description:
+        typeof description === "string" && description ? description : undefined,
+    };
+  }
+
+  /**
+   * Map each folder ID to the library rows and cards rendering it right now,
+   * in any view (list or grid, narrow or expanded sidebar). One pass over the
+   * anchors: this runs on every (debounced) sidebar mutation.
+   * @returns {Map<string, Set<HTMLElement>>}
+   */
+  function collectFolderRows() {
+    /** @type {Map<string, Set<HTMLElement>>} */
+    const rowsById = new Map();
+    for (const anchor of libraryRoot().querySelectorAll(ROW_ANCHOR_SELECTOR)) {
+      const id = folderIdFromAnchor(anchor.id);
+      const row = id && anchor.closest(ROW_SELECTOR);
+      if (!id || !row) continue;
+      if (holdsSeveralItems(row)) continue;
+      let rows = rowsById.get(id);
+      if (!rows) rowsById.set(id, (rows = new Set()));
+      rows.add(/** @type {HTMLElement} */ (row));
+    }
+    return rowsById;
+  }
+
+  /**
+   * Each item has its own row today (grid cards included). If Spotify ever
+   * groups items under one row, leave that row alone rather than put one
+   * folder's image on another item.
+   * @param {Element} rowEl
+   */
+  function holdsSeveralItems(rowEl) {
+    return rowEl.querySelectorAll('[id^="onClickHint"]').length > 1;
+  }
+
+  /**
+   * Folder ID of the item a row currently renders, read from its id anchors.
+   * Null for non-folder rows and rows holding several items.
+   * @param {Element} rowEl
+   */
+  function rowFolderId(rowEl) {
+    if (holdsSeveralItems(rowEl)) return null;
+    return folderIdFromAnchor(rowEl.querySelector(ROW_ANCHOR_SELECTOR)?.id);
+  }
+
+  /**
+   * The artwork box to overlay, and the native icon element to hide under the
+   * image (null when the CSS fallback rules cover it). `legacy` marks a slot
+   * found by the pre-1.3.4 mapped class names.
+   * @typedef {{ slot: HTMLElement, iconEl: Element | null, legacy: boolean }} ArtworkTarget
+   */
+
+  /**
+   * Locate the artwork box inside a folder row (where the icon currently lives).
+   * @param {Element} rowEl
+   * @returns {ArtworkTarget | null}
+   */
   function findArtworkSlot(rowEl) {
     /** @type {string[]} */
     const candidates = [
@@ -852,75 +937,245 @@
     ];
     for (const sel of candidates) {
       const el = rowEl.querySelector(sel);
-      if (el) return /** @type {HTMLElement} */ (el);
+      if (el) {
+        return { slot: /** @type {HTMLElement} */ (el), iconEl: null, legacy: true };
+      }
     }
     return findEncoreArtworkSlot(rowEl);
   }
 
   /**
-   * Spotify 1.3.4+ renders library rows with the Encore ListRow component and
-   * unmapped, hashed class names. The artwork sits in the row's header side
-   * (`e-<hash>-legacy-list-row__header-side`): a rounded, overflow-hidden box
-   * holding the folder `<svg>` (or a playlist `<img>`). Anchor on the stable
-   * Encore class suffix and the icon, then climb to that clipping box.
+   * Spotify 1.3.4+ renders library items with Encore components and unmapped,
+   * hashed class names: a ListRow in list views, whose artwork sits in its
+   * header side (`e-<hash>-legacy-list-row__header-side`), and a Card in grid
+   * views (`[data-encore-id="card"]`). Either way the folder `<svg>` sits in a
+   * rounded artwork box nested in same-sized wrappers; in a grid card that box
+   * also holds the hover Play button, in a list row the Play overlay is its
+   * sibling.
+   *
+   * Find the folder icon (the first svg/img outside a button, like Play, whose
+   * wrapper is an artwork-sized square), then climb
+   * the ancestors that have the same box as the icon's wrapper to the artwork
+   * box: the nearest one that is both rounded and clips (a list row's tile),
+   * else the outermost rounded one (a grid card's tile, which doesn't clip),
+   * else the nearest one that clips. Comparing boxes and computed
+   * styles rather than classes keeps this independent of the hashed names;
+   * the size checks reject anything that isn't a square artwork tile (e.g. a
+   * "Pinned" badge).
    * @param {Element} rowEl
-   * @returns {HTMLElement | null}
+   * @returns {ArtworkTarget | null}
    */
   function findEncoreArtworkSlot(rowEl) {
-    const side = rowEl.querySelector('[class*="list-row__header-side"]');
-    const icon = side?.querySelector("svg, img:not(.ef-folder-img)");
-    if (!side || !icon) return null;
-    let el = icon.parentElement;
-    while (el && el !== side) {
-      if (getComputedStyle(el).overflow !== "visible") return el;
-      el = el.parentElement;
+    const scope =
+      rowEl.querySelector('[class*="list-row__header-side"]') ||
+      rowEl.querySelector('[data-encore-id="card"]');
+    if (!scope) return null;
+    for (const icon of scope.querySelectorAll("svg, img:not(.ef-folder-img)")) {
+      const button = icon.closest('button, [role="button"]');
+      if (button && scope.contains(button)) continue;
+      const wrapper = icon.parentElement;
+      if (!wrapper) continue;
+      const box = wrapper.getBoundingClientRect();
+      if (box.width < MIN_ARTWORK_PX || Math.abs(box.width - box.height) > 1) {
+        continue;
+      }
+      return climbToArtworkBox(scope, icon, wrapper, box);
     }
-    return icon.parentElement;
+    return null;
   }
 
-  function decorateRow(rowEl, data) {
-    // Tooltip
-    if (data.description) {
-      rowEl.setAttribute("title", data.description);
-    } else {
-      rowEl.removeAttribute("title");
+  /**
+   * @param {Element} scope
+   * @param {Element} icon
+   * @param {HTMLElement} wrapper
+   * @param {DOMRect} box the wrapper's box
+   * @returns {ArtworkTarget}
+   */
+  function climbToArtworkBox(scope, icon, wrapper, box) {
+    /** @type {HTMLElement | null} */
+    let roundedClipping = null;
+    /** @type {HTMLElement | null} */
+    let rounded = null;
+    /** @type {HTMLElement | null} */
+    let clipping = null;
+    /** @type {HTMLElement | null} */
+    let el = wrapper;
+    for (; el && el !== scope; el = el.parentElement) {
+      const r = el.getBoundingClientRect();
+      if (Math.abs(r.width - box.width) > 1 || Math.abs(r.height - box.height) > 1)
+        continue;
+      const cs = getComputedStyle(el);
+      const isRounded = parseFloat(cs.borderTopLeftRadius) > 0;
+      const clips = cs.overflow !== "visible";
+      if (isRounded && clips && !roundedClipping) roundedClipping = el;
+      if (isRounded) rounded = el;
+      if (clips && !clipping) clipping = el;
+    }
+    const slot = roundedClipping || rounded || clipping || wrapper;
+    // Hide the icon's whole wrapper when it sits inside the slot, so even a
+    // wrapper with a background can't cover the image; when the wrapper is
+    // the slot itself, hide just the icon.
+    return { slot, iconEl: wrapper === slot ? icon : wrapper, legacy: false };
+  }
+
+  /**
+   * Set or clear the description tooltip. TITLE_ATTR holds the row's own
+   * `title` from before we set ours, so clearing puts it back. If React has
+   * written a new title since (TITLE_SET_ATTR no longer matches), that one is
+   * the row's own now: keep it rather than restore an older one.
+   * @param {Element} rowEl
+   * @param {string | undefined} description
+   */
+  function setRowTooltip(rowEl, description) {
+    const title = rowEl.getAttribute("title");
+    const ours =
+      rowEl.hasAttribute(TITLE_ATTR) && title === rowEl.getAttribute(TITLE_SET_ATTR);
+    if (description) {
+      if (!ours) rowEl.setAttribute(TITLE_ATTR, title ?? "");
+      rowEl.setAttribute("title", description);
+      rowEl.setAttribute(TITLE_SET_ATTR, description);
+    } else if (rowEl.hasAttribute(TITLE_ATTR)) {
+      if (ours) {
+        const own = rowEl.getAttribute(TITLE_ATTR);
+        if (own) rowEl.setAttribute("title", own);
+        else rowEl.removeAttribute("title");
+      }
+      rowEl.removeAttribute(TITLE_ATTR);
+      rowEl.removeAttribute(TITLE_SET_ATTR);
+    }
+  }
+
+  /**
+   * Strip our images from a row, with the classes, inline position and
+   * hidden-icon marks that go with them, except for `keepImg` (and its slot)
+   * and `keepIcon`.
+   * @param {Element} rowEl
+   * @param {HTMLImageElement | null} [keepImg]
+   * @param {Element | null} [keepIcon]
+   */
+  function removeImages(rowEl, keepImg = null, keepIcon = null) {
+    rowEl.querySelectorAll("img.ef-folder-img").forEach((n) => {
+      if (n !== keepImg) n.remove();
+    });
+    const keepSlot = keepImg?.parentElement;
+    rowEl
+      .querySelectorAll(`.ef-has-image, .${HIDDEN_ICON_CLASS}, [${POSITIONED_ATTR}]`)
+      .forEach((n) => {
+        if (n === keepSlot || n === keepIcon) return;
+        n.classList.remove("ef-has-image", HIDDEN_ICON_CLASS);
+        if (n.hasAttribute(POSITIONED_ATTR)) {
+          /** @type {HTMLElement} */ (n).style.position = "";
+          n.removeAttribute(POSITIONED_ATTR);
+        }
+      });
+  }
+
+  /** @param {Element} rowEl */
+  function undecorateRow(rowEl) {
+    removeImages(rowEl);
+    setRowTooltip(rowEl, undefined);
+    rowEl.removeAttribute(DECOR_ATTR);
+  }
+
+  /**
+   * @param {HTMLElement} rowEl
+   * @param {string} folderId
+   * @param {FolderData} data
+   * @returns {boolean} false when an image is wanted but no artwork box was found
+   */
+  function decorateRow(rowEl, folderId, data) {
+    const wasThisFolder = rowEl.getAttribute(DECOR_ATTR) === folderId;
+    setRowTooltip(rowEl, data.description);
+    rowEl.setAttribute(DECOR_ATTR, folderId);
+
+    if (!data.image) {
+      removeImages(rowEl); // description-only
+      return true;
     }
 
-    if (data.image) {
-      const slot = findArtworkSlot(rowEl);
-      if (!slot) return; // no artwork box on this row layout — skip silently
+    // Already decorated and intact: skip the layout reads below, since this
+    // runs for every rendered folder on every sidebar mutation. If React
+    // replaced or re-classed the slot or the icon, a mark is gone and the
+    // full path repairs it.
+    const current = /** @type {HTMLImageElement | null} */ (
+      rowEl.querySelector("img.ef-folder-img")
+    );
+    const currentSlot = current?.parentElement;
+    if (
+      wasThisFolder &&
+      current &&
+      currentSlot?.classList.contains("ef-has-image") &&
+      (current.classList.contains(LEGACY_IMG_CLASS) ||
+        currentSlot.querySelector(`.${HIDDEN_ICON_CLASS}`)) &&
+      // A style read, not a layout read: the slot must still size the image
+      getComputedStyle(currentSlot).position !== "static"
+    ) {
+      if (current.getAttribute("src") !== data.image) current.src = data.image;
+      return true;
+    }
 
-      // Force a positioning context so our absolutely-positioned <img> is
-      // sized to THIS slot, not some larger positioned ancestor.
-      if (getComputedStyle(slot).position === "static") {
-        slot.style.position = "relative";
-      }
-      // Tame any overflow so we don't bleed past the artwork box
-      if (getComputedStyle(slot).overflow === "visible") {
-        slot.style.overflow = "hidden";
-      }
+    // No artwork box on this layout (compact list) or not measurable right
+    // now (hidden, mid-transition): drop any image left from another layout
+    // and skip; decorateAllFolders retries a few times.
+    const target = findArtworkSlot(rowEl);
+    if (!target) {
+      removeImages(rowEl);
+      return false;
+    }
+    const { slot, iconEl, legacy } = target;
 
-      let img = /** @type {HTMLImageElement | null} */ (
-        slot.querySelector(":scope > img.ef-folder-img")
-      );
-      if (!img) {
-        img = document.createElement("img");
-        img.className = "ef-folder-img";
-        img.alt = "";
+    let img = /** @type {HTMLImageElement | null} */ (
+      slot.querySelector(":scope > img.ef-folder-img")
+    );
+    if (!img) {
+      img = document.createElement("img");
+      img.className = "ef-folder-img";
+      img.alt = "";
+      if (legacy) {
+        // Pre-1.3.4 slots: keep the old behaviour, on top of everything.
+        img.classList.add(LEGACY_IMG_CLASS);
         slot.appendChild(img);
+      } else {
+        // First child, with no z-index: positioned siblings after it (the
+        // grid card's hover Play button) paint on top of the image.
+        slot.prepend(img);
       }
-      if (img.getAttribute("src") !== data.image) img.src = data.image;
-      slot.classList.add("ef-has-image");
-    } else {
-      // Description-only: strip any prior image
-      rowEl
-        .querySelectorAll(".ef-folder-img")
-        .forEach((n) => n.remove());
-      rowEl
-        .querySelectorAll(".ef-has-image")
-        .forEach((n) => n.classList.remove("ef-has-image"));
     }
-    rowEl.setAttribute(DECOR_ATTR, "1");
+    // Drop anything left in another slot (the row's layout changed under it)
+    removeImages(rowEl, img, iconEl);
+
+    // Force a positioning context so our absolutely-positioned <img> is
+    // sized to THIS slot, not some larger positioned ancestor.
+    if (getComputedStyle(slot).position === "static") {
+      slot.style.position = "relative";
+      slot.setAttribute(POSITIONED_ATTR, "");
+    }
+    if (img.getAttribute("src") !== data.image) img.src = data.image;
+    slot.classList.add("ef-has-image");
+    iconEl?.classList.add(HIDDEN_ICON_CLASS);
+    return true;
+  }
+
+  /**
+   * Undo decorations that no longer match: a row now rendering a different
+   * item, a folder whose customization was removed, or a row outside Your
+   * Library (decorated in a pass that ran while the sidebar was missing).
+   * Looks document-wide, since only we set DECOR_ATTR.
+   * @param {Store} store
+   */
+  function sweepStaleDecorations(store) {
+    const root = libraryRoot();
+    document.querySelectorAll(`[${DECOR_ATTR}]`).forEach((rowEl) => {
+      const id = rowFolderId(rowEl);
+      if (
+        (root !== document && !root.contains(rowEl)) ||
+        !id ||
+        id !== rowEl.getAttribute(DECOR_ATTR) ||
+        !usableEntry(store.folders[id])
+      ) {
+        undecorateRow(rowEl);
+      }
+    });
   }
 
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -933,25 +1188,58 @@
     }, 150);
   }
 
-  async function decorateAllFolders() {
+  /** Last diagnostic logged, so each state logs once rather than per mutation. */
+  let _lastDecorateNote = "";
+  /**
+   * Retries left for rows whose artwork box couldn't be found. Mutations
+   * drive decoration, and a row caught mid-transition may not mutate again;
+   * reset once every row is placed. Compact list spends them and stops.
+   */
+  const ARTWORK_RETRIES = 3;
+  let _artworkRetriesLeft = ARTWORK_RETRIES;
+
+  function decorateAllFolders() {
     const store = loadAll();
+    sweepStaleDecorations(store);
     const ids = Object.keys(store.folders);
     if (ids.length === 0) return;
-    const folderMap = await fetchFolderMap();
-    let matched = 0;
+    const rowsById = collectFolderRows();
+    let rendered = 0;
+    let noArtwork = 0;
     for (const id of ids) {
-      const meta = folderMap.get(id);
-      if (!meta) continue;
-      const row = findRowForUri(meta.uri);
-      if (!row) continue;
-      decorateRow(row, store.folders[id]);
-      matched += 1;
+      const data = usableEntry(store.folders[id]);
+      if (!data) continue;
+      for (const row of rowsById.get(id) || []) {
+        rendered += 1;
+        try {
+          // Only count rows that are laid out: a hidden sidebar or the
+          // Folders view has no artwork to find either, and that isn't a
+          // markup change.
+          if (!decorateRow(row, id, data) && row.getBoundingClientRect().width > 0) {
+            noArtwork += 1;
+          }
+        } catch (err) {
+          // Decoration must never throw into its callers (save, import, observer)
+          console.debug(`${LOG_PREFIX} decorating folder ${id} failed`, err);
+        }
+      }
     }
-    if (matched === 0 && folderMap.size > 0) {
-      console.debug(
-        `${LOG_PREFIX} no rows matched for ${ids.length} stored folder(s) — parent folder may be collapsed.`
-      );
+
+    if (noArtwork === 0) {
+      _artworkRetriesLeft = ARTWORK_RETRIES;
+    } else if (_artworkRetriesLeft > 0) {
+      _artworkRetriesLeft -= 1;
+      setTimeout(scheduleDecorate, 500);
     }
+
+    const note =
+      rendered === 0
+        ? `none of ${ids.length} stored folder(s) is rendered right now (scrolled out, filtered, or inside a collapsed folder).`
+        : noArtwork > 0
+          ? `${noArtwork} folder row(s) have no artwork box: expected in Compact list view, otherwise Spotify's markup changed.`
+          : "";
+    if (note && note !== _lastDecorateNote) console.debug(`${LOG_PREFIX} ${note}`);
+    _lastDecorateNote = note;
   }
   //#endregion
 
@@ -1402,11 +1690,13 @@
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
-      /* Sidebar image overlay.
-         The <img> is absolutely positioned to fill the artwork slot. JS
-         forces position:relative + overflow:hidden on the slot at decoration
-         time so the image is always sized to that slot specifically — never
-         escapes to a larger positioned ancestor. */
+      /* Library image overlay (list rows and grid cards).
+         The <img> is absolutely positioned to fill the artwork slot, with the
+         slot's own corner radius. JS forces position:relative on a static slot
+         so the image is always sized to that slot specifically and never
+         escapes to a larger positioned ancestor. No z-index: the image is the
+         slot's first child, so a grid card's Play button, positioned later in
+         the slot, still paints on top of it. */
       .ef-folder-img {
         position: absolute;
         inset: 0;
@@ -1414,11 +1704,15 @@
         height: 100%;
         object-fit: cover;
         border-radius: inherit;
-        z-index: 2;
         pointer-events: none;
         display: block;
       }
-      /* Hide the default folder SVG/placeholder underneath our image */
+      /* Hide the native folder icon under our image. On Encore rows and cards
+         JS tags the icon's own wrapper (ef-hidden-icon); opacity rather than
+         visibility keeps its accessible name. The child rules cover the
+         legacy selector slots. */
+      .ef-hidden-icon { opacity: 0; }
+      .ef-folder-img-legacy { z-index: 2; }
       .ef-has-image > svg,
       .ef-has-image > :not(.ef-folder-img) > svg,
       .ef-has-image > [class*="placeholder"],
