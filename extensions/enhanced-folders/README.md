@@ -19,7 +19,7 @@ Add custom images, descriptions, and inline rename to Spotify playlist folders �
 - **Inline rename** — change the folder name from the same dialog (uses `Spicetify.Platform.RootlistAPI.renameFolder`, no need to open Spotify's separate Rename dialog)
 - **Folders filter chip** — a **Folders** chip in the sidebar filter bar (next to Playlists, Albums, …) that swaps the library list for a folders-only view; click a folder to expand its playlists inline. Click any native chip to return to Spotify's list
 - **One context-menu entry** — right-click any folder → **Edit folder details**; image picker + description + name fields in one modal
-- **Profile-dropdown settings panel** — Export / Import folder data as JSON, clean up stale entries, force re-render
+- **Profile-dropdown settings panel** — folder indicator choice, Export / Import folder data as JSON, clean up stale entries, force re-render
 - **Theme-aware** — uses Spice CSS variables so the UI matches the active Spicetify theme (parity with Album Length, Listening List, Enhanced Pins)
 - **Robust against Spotify UI churn** — multi-strategy URI lookup and selector fallbacks; debounced `MutationObserver` so sidebar re-renders don't thrash
 
