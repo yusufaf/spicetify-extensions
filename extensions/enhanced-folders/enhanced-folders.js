@@ -160,6 +160,15 @@
     return m ? m[1] : null;
   }
 
+  /**
+   * The only images the extension stores are uploads resized to data URLs.
+   * @param {unknown} value
+   * @returns {value is string}
+   */
+  function isInlineImage(value) {
+    return typeof value === "string" && value.startsWith("data:image/");
+  }
+
   function isFolderUri(uri) {
     try {
       return uri && Spicetify.URI.isFolder(uri);
@@ -455,7 +464,7 @@
     const folderName = folderMeta?.name || "Folder";
     const existing = getFolderData(folderId);
     /** @type {string | null} */
-    let pendingImage = existing.image || null;
+    let pendingImage = isInlineImage(existing.image) ? existing.image : null;
 
     const content = document.createElement("div");
     content.className = "ef-edit-modal";
@@ -626,12 +635,14 @@
       ${sharedFooterHtml(EXT)}
     `;
 
+    // Open the next modal after this click finishes: displayed synchronously,
+    // the same click reaches the modal's outside-click handler and closes it.
     content
       .querySelector(".ef-settings-export")
-      ?.addEventListener("click", () => openExportModal());
+      ?.addEventListener("click", () => setTimeout(openExportModal, 0));
     content
       .querySelector(".ef-settings-import")
-      ?.addEventListener("click", () => openImportModal());
+      ?.addEventListener("click", () => setTimeout(openImportModal, 0));
     content
       .querySelector(".ef-settings-cleanup")
       ?.addEventListener("click", async () => {
@@ -772,6 +783,17 @@
         return;
       }
       const current = loadAll();
+      // A shared export could point an image at a remote URL; keep inline
+      // ones only. Merge keeps the local image an entry would otherwise lose.
+      let dropped = 0;
+      for (const [id, entry] of Object.entries(incoming.folders)) {
+        if (entry && typeof entry === "object" && "image" in entry && !isInlineImage(entry.image)) {
+          dropped += 1;
+          const local = current.folders[id]?.image;
+          if (!replace && isInlineImage(local)) entry.image = local;
+          else delete entry.image;
+        }
+      }
       const merged = replace
         ? { schemaVersion: SCHEMA_VERSION, folders: { ...incoming.folders } }
         : {
@@ -782,7 +804,8 @@
       const count = Object.keys(incoming.folders).length;
       Spicetify.PopupModal.hide();
       Spicetify.showNotification(
-        `${replace ? "Replaced" : "Merged"} ${count} folder${count === 1 ? "" : "s"}`
+        `${replace ? "Replaced" : "Merged"} ${count} folder${count === 1 ? "" : "s"}` +
+          (dropped ? `; skipped ${dropped} non-inline image${dropped === 1 ? "" : "s"}` : "")
       );
       decorateAllFolders();
       refreshFoldersViewAfterDataChange();
@@ -821,6 +844,8 @@
   );
   /** Marks the native folder icon (or its wrapper) we hid under an image. */
   const HIDDEN_ICON_CLASS = "ef-hidden-icon";
+  /** Marks a pre-1.3.4 legacy slot, whose native icon CSS hides. */
+  const LEGACY_SLOT_CLASS = "ef-legacy-slot";
   /** Marks a slot whose inline `position: relative` we set. */
   const POSITIONED_ATTR = "data-ef-positioned";
   /** Marks a row whose `title` tooltip we set; holds the row's own title. */
@@ -859,7 +884,9 @@
   /**
    * A stored entry as decoration may use it, or null when it isn't an object.
    * Import only checks the store's top-level shape, so an entry or its fields
-   * can be anything; fields of the wrong type count as unset.
+   * can be anything; fields of the wrong type count as unset. Only an inline
+   * `data:image/` URL counts as an image: a remote URL from a crafted export
+   * would be fetched every time the folder renders.
    * @param {unknown} entry
    * @returns {FolderData | null}
    */
@@ -867,7 +894,7 @@
     if (!entry || typeof entry !== "object") return null;
     const { image, description } = /** @type {Record<string, unknown>} */ (entry);
     return {
-      image: typeof image === "string" && image ? image : undefined,
+      image: isInlineImage(image) ? image : undefined,
       description:
         typeof description === "string" && description ? description : undefined,
     };
@@ -1062,7 +1089,7 @@
       .querySelectorAll(`.ef-has-image, .${HIDDEN_ICON_CLASS}, [${POSITIONED_ATTR}]`)
       .forEach((n) => {
         if (n === keepSlot || n === keepIcon) return;
-        n.classList.remove("ef-has-image", HIDDEN_ICON_CLASS);
+        n.classList.remove("ef-has-image", LEGACY_SLOT_CLASS, HIDDEN_ICON_CLASS);
         if (n.hasAttribute(POSITIONED_ATTR)) {
           /** @type {HTMLElement} */ (n).style.position = "";
           n.removeAttribute(POSITIONED_ATTR);
@@ -1152,6 +1179,7 @@
     }
     if (img.getAttribute("src") !== data.image) img.src = data.image;
     slot.classList.add("ef-has-image");
+    slot.classList.toggle(LEGACY_SLOT_CLASS, legacy);
     iconEl?.classList.add(HIDDEN_ICON_CLASS);
     return true;
   }
@@ -1199,6 +1227,15 @@
   let _artworkRetriesLeft = ARTWORK_RETRIES;
 
   function decorateAllFolders() {
+    try {
+      decorateAllFoldersUnguarded();
+    } catch (err) {
+      // Decoration must never throw into its callers (save, import, observer)
+      console.debug(`${LOG_PREFIX} decorating folders failed`, err);
+    }
+  }
+
+  function decorateAllFoldersUnguarded() {
     const store = loadAll();
     sweepStaleDecorations(store);
     const ids = Object.keys(store.folders);
@@ -1596,7 +1633,7 @@
     row.innerHTML = `
       <span class="ef-folders-caret ${expanded ? "ef-open" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8.47 4.97a.75.75 0 0 1 1.06 0l6 6a.75.75 0 0 1 0 1.06l-6 6a.75.75 0 1 1-1.06-1.06L13.94 11.5 8.47 6.03a.75.75 0 0 1 0-1.06z"></path></svg></span>
       <span class="ef-folders-art">${
-        stored.image
+        isInlineImage(stored.image)
           ? `<img src="${escapeHtml(stored.image)}" alt="">`
           : FOLDER_SVG
       }</span>
@@ -1710,13 +1747,14 @@
       /* Hide the native folder icon under our image. On Encore rows and cards
          JS tags the icon's own wrapper (ef-hidden-icon); opacity rather than
          visibility keeps its accessible name. The child rules cover the
-         legacy selector slots. */
+         legacy selector slots only: an Encore grid slot also holds the hover
+         Play button, whose icon they would hide. */
       .ef-hidden-icon { opacity: 0; }
       .ef-folder-img-legacy { z-index: 2; }
-      .ef-has-image > svg,
-      .ef-has-image > :not(.ef-folder-img) > svg,
-      .ef-has-image > [class*="placeholder"],
-      .ef-has-image > [class*="Placeholder"] {
+      .ef-has-image.ef-legacy-slot > svg,
+      .ef-has-image.ef-legacy-slot > :not(.ef-folder-img) > svg,
+      .ef-has-image.ef-legacy-slot > [class*="placeholder"],
+      .ef-has-image.ef-legacy-slot > [class*="Placeholder"] {
         visibility: hidden;
       }
 

@@ -89,6 +89,8 @@ The export format is a single JSON document keyed by folder ID:
 }
 ```
 
+Import keeps only inline `data:image/` images. Any other `image` value (a remote URL, say) is skipped: Merge keeps the folder's local image in its place, Replace leaves the folder without one.
+
 ## Troubleshooting
 
 - **Image isn't appearing in the sidebar** — open DevTools (`Ctrl+Shift+J`). If you see `[Enhanced Folders] none of N stored folder(s) is rendered right now`, the folder is scrolled out of view, hidden by a filter, or inside a collapsed folder. If you see `folder row(s) have no artwork box` outside Compact list view (which has no artwork), Spotify's markup changed. If decoration consistently fails after a Spotify update, file an issue with your Spotify version and a snippet of a folder row's HTML.
@@ -100,7 +102,7 @@ The export format is a single JSON document keyed by folder ID:
 
 Tested against Spotify desktop on Windows with the YourLibraryX sidebar in every view (compact/default list and grid; collapsed, narrow and expanded sidebar), including Spotify 1.3.4.258 and 1.3.6.1921. Spotify 1.3.4.258 dropped the mapped `main-yourLibraryX-*` classes, so each lookup below tries the older selectors first and then falls back to the 1.3.4 structure. Selectors used:
 - Row lookup: one pass over every element whose id starts with `listrow-title-` (list rows), `card-title-` (default grid cards) or `onClickHint` (both) and ends in a `:folder:<id>` URI → `.closest('.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]')`. Folders only render in Your Library (there is no folder page or Home card), so that is the only surface decorated
-- Artwork slot: `.x-entityImage-imageContainer` / `.main-cardImage-imageWrapper` / `.main-yourLibraryX-listItemArtwork` / `.main-yourLibraryX-rowImage` / `[data-testid="entity-image"]` (first match wins). On 1.3.4+, where the row is an Encore ListRow or Card: the first `svg`/`img` not inside a button in `[class*="list-row__header-side"]` (list) or `[data-encore-id="card"]` (grid), at least 32px square, climbing through the ancestors with the same box as its wrapper to the outermost one with rounded corners (the artwork box), else the nearest one that clips overflow. The icon's wrapper is hidden under the image
+- Artwork slot: `.x-entityImage-imageContainer` / `.main-cardImage-imageWrapper` / `.main-yourLibraryX-listItemArtwork` / `.main-yourLibraryX-rowImage` / `[data-testid="entity-image"]` (first match wins). On 1.3.4+, where the row is an Encore ListRow or Card: the first `svg`/`img` not inside a button in `[class*="list-row__header-side"]` (list) or `[data-encore-id="card"]` (grid), at least 32px square, climbing through the ancestors with the same box as its wrapper to the artwork box: the nearest one that is both rounded and clips overflow, else the outermost rounded one, else the nearest one that clips. The icon's wrapper is hidden under the image
 - Rootlist enumeration: `Spicetify.Platform.RootlistAPI.getContents()`
 - Rename: `Spicetify.Platform.RootlistAPI.renameFolder({uri}, newName)`
 - Folders filter chip bar: `[role="listbox"][aria-label="Filter options"]` (react-aria listbox). Each native chip carries `data-encore-id="chip"`; the Folders chip is a clone of one, with the native `e-10451-legacy-chip--selected` classes toggled for its active look

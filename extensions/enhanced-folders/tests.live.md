@@ -73,7 +73,7 @@ JSON.parse(Spicetify.LocalStorage.get('enhanced-folders:data') || 'null')
 
 - Snapshot `enhanced-folders:data` first. Give a folder that holds playlists an image (it gets a hover Play button) and an empty folder an image.
 - For each view in the sort/view menu (Compact list, Default list, Compact grid, Default grid), in the narrow and the expanded sidebar, scroll both folders into view. Also collapse the sidebar to its icon-only strip: the images show there too (48px tiles).
-- Assert in list and grid views: the folder's row has `data-ef-decorated="<folderId>"`, one `img.ef-folder-img` is the first child of the rounded artwork box, the image has the box's border radius, and the folder icon's wrapper has `ef-hidden-icon` (opacity 0) while the Play button and its icon do not.
+- Assert in list and grid views: the folder's row has `data-ef-decorated="<folderId>"`, one `img.ef-folder-img` is the first child of the rounded artwork box, the image has the box's border radius, and the folder icon's wrapper (or the icon itself, when its wrapper is the artwork box) has `ef-hidden-icon` (opacity 0) while the Play button and its icon do not. In Default grid, hover the card: the Play button's icon is visible (`visibility: visible`, opacity above 0).
 - Hover the non-empty folder: `document.elementFromPoint` at the artwork centre is inside the Play button, not the image.
 - Compact list has no artwork: assert no `img.ef-folder-img` there, and the description tooltip still shows.
 - Assert no `img.ef-folder-img` sits in a row whose `onClickHint` id is not a stored folder.
