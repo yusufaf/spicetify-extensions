@@ -13,8 +13,8 @@ Add custom images, descriptions, and inline rename to Spotify playlist folders �
 
 ## Features
 
-- **Custom image per folder** — replaces the default folder icon in the sidebar with any image you upload (auto-cropped to a 354px JPEG, ~150 KB)
-- **Custom description** — free-text per folder, shown as a hover tooltip on the sidebar row
+- **Custom image per folder** — replaces the default folder icon in Your Library with any image you upload (auto-cropped to a 354px JPEG, ~150 KB), in list and grid views, narrow and expanded sidebar (Compact list shows no artwork, so there only the description applies)
+- **Custom description** — free-text per folder, shown as a hover tooltip on the folder's row or card
 - **Inline rename** — change the folder name from the same dialog (uses `Spicetify.Platform.RootlistAPI.renameFolder`, no need to open Spotify's separate Rename dialog)
 - **Folders filter chip** — a **Folders** chip in the sidebar filter bar (next to Playlists, Albums, …) that swaps the library list for a folders-only view; click a folder to expand its playlists inline. Click any native chip to return to Spotify's list
 - **One context-menu entry** — right-click any folder → **Edit folder details**; image picker + description + name fields in one modal
@@ -29,7 +29,7 @@ Spotify treats playlist folders as client-side rootlist nodes; they have no firs
 1. Enumerates folders via `Spicetify.Platform.RootlistAPI.getContents()` (the modern Platform API — the legacy `sp://core-playlist/v1/rootlist` Cosmos endpoint no longer resolves in current Spotify)
 2. Registers an `Edit folder details` item in the folder context menu via `Spicetify.ContextMenu`
 3. Persists per-folder image (base64 JPEG, square-cropped to ~354px) and description in `Spicetify.LocalStorage`, keyed by folder ID
-4. Decorates the sidebar by finding each folder row via its `#listrow-title-<uri>` element, then overlaying the user's image inside the existing artwork container (forces `position: relative` on the slot at decoration time so the absolutely-positioned image stays bounded)
+4. Decorates the sidebar by finding each folder's row (list views) or card (grid views) via the ids Spotify puts on them (`listrow-title-<uri>`, `card-title-<uri>`, `onClickHint<uri>`), then overlaying the user's image inside the existing artwork box (forces `position: relative` on the box at decoration time so the absolutely-positioned image stays bounded). The image goes under the box's own Play button, so hover-to-play still works
 5. Renames via the protobuf-backed `RootlistAPI.renameFolder({uri}, name)` modification, which dispatches a rootlist-changed event that Spotify's React tree picks up automatically — no manual refresh needed
 
 ## Installation
@@ -91,16 +91,16 @@ The export format is a single JSON document keyed by folder ID:
 
 ## Troubleshooting
 
-- **Image isn't appearing in the sidebar** — open DevTools (`Ctrl+Shift+J`). If you see `[Enhanced Folders] no rows matched for N stored folder(s)`, the parent folder might be collapsed — expand it. If decoration consistently fails after a Spotify update, file an issue with your Spotify version and a snippet of a folder row's HTML.
+- **Image isn't appearing in the sidebar** — open DevTools (`Ctrl+Shift+J`). If you see `[Enhanced Folders] none of N stored folder(s) is rendered right now`, the folder is scrolled out of view, hidden by a filter, or inside a collapsed folder. If you see `folder row(s) have no artwork box` outside Compact list view (which has no artwork), Spotify's markup changed. If decoration consistently fails after a Spotify update, file an issue with your Spotify version and a snippet of a folder row's HTML.
 - **Rename toast says "API unavailable"** — the `RootlistAPI.renameFolder` signature changed in your Spotify version. File an issue with your Spotify version; image/description save will still work.
 - **Customizations missing on another device** — expected. Folder IDs are local. Use Export / Import.
 - **Lost data after Spotify reinstall** — same reason. Back up via Export regularly.
 
 ## Compatibility
 
-Tested against Spotify desktop on Windows with the YourLibraryX sidebar (list view), including Spotify 1.3.4.258. That build dropped the mapped `main-yourLibraryX-*` classes, so each lookup below tries the older selectors first and then falls back to the 1.3.4 structure. Selectors used:
-- Row lookup: `#listrow-title-<uri>` → `.closest('.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]')`
-- Artwork slot: `.x-entityImage-imageContainer` / `.main-cardImage-imageWrapper` / `.main-yourLibraryX-listItemArtwork` / `.main-yourLibraryX-rowImage` / `[data-testid="entity-image"]` (first match wins). On 1.3.4+, where the row is an Encore ListRow: the first `svg`/`img` in `[class*="list-row__header-side"]`, climbing to its nearest ancestor that clips overflow (the rounded artwork box)
+Tested against Spotify desktop on Windows with the YourLibraryX sidebar in every view (compact/default list and grid, narrow and expanded), including Spotify 1.3.4.258 and 1.3.6.1921. That build dropped the mapped `main-yourLibraryX-*` classes, so each lookup below tries the older selectors first and then falls back to the 1.3.4 structure. Selectors used:
+- Row lookup: one pass over every element whose id starts with `listrow-title-` (list rows), `card-title-` (default grid cards) or `onClickHint` (both) and ends in a `:folder:<id>` URI → `.closest('.main-yourLibraryX-listItem, li, [role="treeitem"], [role="row"]')`. Folders only render in Your Library (there is no folder page or Home card), so that is the only surface decorated
+- Artwork slot: `.x-entityImage-imageContainer` / `.main-cardImage-imageWrapper` / `.main-yourLibraryX-listItemArtwork` / `.main-yourLibraryX-rowImage` / `[data-testid="entity-image"]` (first match wins). On 1.3.4+, where the row is an Encore ListRow or Card: the first `svg`/`img` not inside a button in `[class*="list-row__header-side"]` (list) or `[data-encore-id="card"]` (grid), at least 32px square, climbing through the ancestors with the same box as its wrapper to the outermost one with rounded corners (the artwork box), else the nearest one that clips overflow. The icon's wrapper is hidden under the image
 - Rootlist enumeration: `Spicetify.Platform.RootlistAPI.getContents()`
 - Rename: `Spicetify.Platform.RootlistAPI.renameFolder({uri}, newName)`
 - Folders filter chip bar: `[role="listbox"][aria-label="Filter options"]` (react-aria listbox). Each native chip carries `data-encore-id="chip"`; the Folders chip is a clone of one, with the native `e-10451-legacy-chip--selected` classes toggled for its active look

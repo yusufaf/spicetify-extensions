@@ -68,3 +68,18 @@ JSON.parse(Spicetify.LocalStorage.get('enhanced-folders:data') || 'null')
 - Add `console.log('[Enhanced Folders] HOT-RELOAD-MARKER')` near the Booted log.
 - CDP reload; console filter `HOT-RELOAD-MARKER`: must appear.
 - Revert.
+
+## T7: Images in every Your Library view
+
+- Snapshot `enhanced-folders:data` first. Give a folder that holds playlists an image (it gets a hover Play button) and an empty folder an image.
+- For each view in the sort/view menu (Compact list, Default list, Compact grid, Default grid), in the narrow and the expanded sidebar, scroll both folders into view.
+- Assert in list and grid views: the folder's row has `data-ef-decorated="<folderId>"`, one `img.ef-folder-img` is the first child of the rounded artwork box, the image has the box's border radius, and the folder icon's wrapper has `ef-hidden-icon` (opacity 0) while the Play button and its icon do not.
+- Hover the non-empty folder: `document.elementFromPoint` at the artwork centre is inside the Play button, not the image.
+- Compact list has no artwork: assert no `img.ef-folder-img` there, and the description tooltip still shows.
+- Assert no `img.ef-folder-img` sits in a row whose `onClickHint` id is not a stored folder.
+
+## T8: Removing a customization updates the row live
+
+- With a decorated folder visible, delete its `image` from storage, then cause a sidebar mutation (scroll). Assert the image is gone, no `ef-hidden-icon`/`data-ef-positioned` marks remain in the row, the folder icon is visible, and the tooltip remains.
+- Delete the folder's entry entirely and cause another mutation. Assert the row loses its `title` and `data-ef-decorated`.
+- Restore the storage snapshot.
