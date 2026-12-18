@@ -8,6 +8,7 @@ Use skill `spicetify-live-test` for CDP mechanics (reload, eval, screenshot, con
 | Key | Contents |
 |-----|----------|
 | `enhanced-folders:data` | JSON — folder metadata, schema-versioned (`{ schemaVersion, folders: {} }`) |
+| `enhanced-folders:indicator` | `none` / `badge` / `stack` / `tab` — folder indicator on custom images (missing or unknown = none) |
 
 ## Smoke test (run after every edit)
 
@@ -91,3 +92,19 @@ JSON.parse(Spicetify.LocalStorage.get('enhanced-folders:data') || 'null')
 - Open the Folders view (chip): no "markup changed" debug note is logged while the native list is hidden. Close it: images come back.
 - Play a folder so Now Playing or the queue shows it: assert no element outside `#Desktop_LeftSidebar_Id` gets `data-ef-decorated`.
 - Restore the storage snapshot.
+
+## T10: Folder indicator
+
+- Snapshot `enhanced-folders:data`, `enhanced-folders:indicator`, and the library view mode and sidebar width you are about to change. Give a non-empty folder and an empty folder images (as T7).
+- With the key unset: `document.documentElement.hasAttribute('data-ef-indicator') === false`. In each view below, with `slot` = the decorated `.ef-has-image`, `img = slot.querySelector(':scope > .ef-folder-img')` and `host = slot.parentElement`, record the baseline: `getComputedStyle(slot)` `boxShadow`/`backgroundColor`; `getComputedStyle(slot,'::after').content` and `getComputedStyle(slot,'::before').content` (both `none`); `getComputedStyle(img).clipPath` (`none`); `getComputedStyle(host,'::after').content` (`none`; anything else means a native pseudo would collide with the list stack: stop and report).
+- Profile menu → Enhanced Folders: the **Folder indicator on custom images** select shows **None**. Pick Corner badge, Stacked cards and Folder tab in turn without closing or reloading. Each time, `localStorage['enhanced-folders:indicator']` and `<html data-ef-indicator>` update at once, and with `inCard = !!slot.closest('[data-encore-id="card"]')` (never by view name):
+  - badge: `a = getComputedStyle(slot,'::after')`; `a.content !== 'none'`, `parseFloat(a.left) + parseFloat(a.width) <= slot.clientWidth / 2` and `parseFloat(a.top) + parseFloat(a.height) <= slot.clientHeight / 2` (pseudo-elements have no rect);
+  - stack: the stack pseudo is `inCard ? getComputedStyle(slot,'::before') : getComputedStyle(host,'::after')`; its `boxShadow` contains both `-6px` and `-12px`, and `getComputedStyle(slot).boxShadow` still equals the baseline;
+  - tab: `getComputedStyle(img).clipPath` starts with `polygon(`.
+- Before the stack screenshots in Default list and the collapsed sidebar, for the non-card slot: `host`'s rect equals `slot`'s within 0.5px on every side and `host` is not `position: static`; record the room above the slot (its top minus the top of the nearest ancestor whose overflow is not visible).
+- For every style, in Compact grid, Default grid, expanded-sidebar grid, Default list and collapsed sidebar: screenshot the decorated folders. The indicator is visible, the art is not displaced, and the badge glyph reads as a folder (visible tab) at 48px. Compact list: no indicator and no `img.ef-folder-img`.
+- Grid, every style: hover the non-empty folder; `document.elementFromPoint` at the Play button's centre is inside the Play button, and clicking it plays. Stacked cards: screenshot while hovered; the edges stay visible over the card's hover highlight.
+- Reload: the select and `<html>` keep the chosen value. Set the key to `"bogus"` and reload: behaves as None.
+- With a style on, remove a folder's image (Edit folder details → Remove, or delete `image` from storage and scroll): the indicator goes with the image, and no `ef-has-image` is left in the row.
+- Back to None: every baseline value equals what was recorded, in each view.
+- Restore every snapshot.
