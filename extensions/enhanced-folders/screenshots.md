@@ -4,7 +4,7 @@ Read by the `spicetify-screenshots` skill. Keep selectors and rects accurate; th
 makes a capture run mechanical instead of exploratory.
 
 Extension file: `enhanced-folders.js`
-Storage key: `enhanced-folders:data` (`{ schemaVersion, folders: { <folderId>: { image, description, updatedAt } } }`)
+Storage keys: `enhanced-folders:data` (`{ schemaVersion, folders: { <folderId>: { image, description, updatedAt } } }`) and `enhanced-folders:indicator` (`none`/`badge`/`stack`/`tab`)
 
 ## Fixtures
 
@@ -58,13 +58,19 @@ existing `enhanced-folders:data`; don't replace it.
 ```
 node shoot.mjs verify "img.ef-folder-img" --min 6 --within "[role=grid] [role=row]"   # preview.png
 node shoot.mjs verify ".ef-edit-img-preview" --min 1 --within ".ef-edit-modal"         # edit-dialog.png
+node shoot.mjs verify "html[data-ef-indicator] .ef-has-image" --min 1                  # indicator-*.png
 ```
+
+## Indicator shots
+
+These need no throwaway folder: snapshot `enhanced-folders:data`, `enhanced-folders:indicator` and the library view mode (`<user>:items-view`) first, give any existing folder the Road Trip fixture image in `enhanced-folders:data` (local only), switch the library to **Default grid** from its view menu, and set `data-ef-indicator` on `<html>` to `badge`, `stack` and `tab` in turn. The rect is the artwork box alone, so no folder name or neighbouring item is captured. Afterwards switch the view back and restore the snapshot.
 
 ## Shot list
 
 | Output | Surface | Rect | README caption |
 |---|---|---|---|
 | `preview.png` | six decorated throwaway folder rows in the sidebar | `--rect 16,300,384,384 --scale 2` | Marketplace card and README hero |
+| `indicator-badge.png`, `indicator-stack.png`, `indicator-tab.png` | Default grid (170px card): the artwork box of one folder only, no title | the slot's rect plus 14px on each side, `--scale 2` | README Usage → Folder indicator |
 | `edit-dialog.png` | Edit folder details dialog | `--rect 390,281,660,439 --scale 2` (the `.GenericModal` box inset by 2px, which drops the corners where the page behind shows through) | README Usage |
 
 Never let the sidebar rect reach past the throwaway rows: the rows above and below are the

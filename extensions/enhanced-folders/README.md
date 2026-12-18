@@ -14,6 +14,7 @@ Add custom images, descriptions, and inline rename to Spotify playlist folders �
 ## Features
 
 - **Custom image per folder** — replaces the default folder icon in Your Library with any image you upload (auto-cropped to a 354px JPEG, ~150 KB), in list and grid views, with the sidebar collapsed, narrow or expanded (Compact list shows no artwork, so there only the description applies)
+- **Folder indicator** — optional corner badge, stacked-card edges or folder-tab shape on folders with a custom image, so they don't pass for playlists in grid view (off by default)
 - **Custom description** — free-text per folder, shown as a hover tooltip on the folder's row or card
 - **Inline rename** — change the folder name from the same dialog (uses `Spicetify.Platform.RootlistAPI.renameFolder`, no need to open Spotify's separate Rename dialog)
 - **Folders filter chip** — a **Folders** chip in the sidebar filter bar (next to Playlists, Albums, …) that swaps the library list for a folders-only view; click a folder to expand its playlists inline. Click any native chip to return to Spotify's list
@@ -69,6 +70,17 @@ Right-click any playlist folder in the sidebar → **Edit folder details** → u
 | Import folder data | Profile dropdown → **Enhanced Folders** → Import (Merge or Replace) |
 | Clean up entries for deleted folders | Profile dropdown → **Enhanced Folders** → Clean up deleted folders |
 | Force a sidebar re-render | Profile dropdown → **Enhanced Folders** → Re-render sidebar |
+| Mark folders that have a custom image | Profile dropdown → **Enhanced Folders** → Folder indicator on custom images |
+
+### Folder indicator
+
+A custom image covers Spotify's folder icon, so in grid view a folder can look like a playlist. **Folder indicator on custom images** adds a mark to folders that have an image; it applies as soon as you pick it, in every view that shows artwork. Folders without an image keep Spotify's own icon.
+
+| Corner badge | Stacked cards | Folder tab |
+| --- | --- | --- |
+| ![Folder art with a small folder badge in its top-left corner](indicator-badge.png) | ![Folder art with two offset card edges peeking out above it](indicator-stack.png) | ![Folder art cut into a folder shape with a tab along its top edge](indicator-tab.png) |
+
+The choice is stored on its own (`enhanced-folders:indicator`), outside Export / Import.
 
 ## Backup & Sync
 
@@ -107,6 +119,7 @@ Tested against Spotify desktop on Windows with the YourLibraryX sidebar in every
 - Rename: `Spicetify.Platform.RootlistAPI.renameFolder({uri}, newName)`
 - Folders filter chip bar: `[role="listbox"][aria-label="Filter options"]` (react-aria listbox). Each native chip carries `data-encore-id="chip"`; the Folders chip is a clone of one, with the native `e-10451-legacy-chip--selected` classes toggled for its active look
 - Folders filter list root (hidden while the Folders view is active): `.main-yourLibraryX-libraryRootlist` / `[data-testid="rootlist"]` / `.main-yourLibraryX-libraryItemContainer` / `.main-yourLibraryX-listItemContainer`. On 1.3.4+: the library `[role="grid"]` (or `treegrid`) inside `#Desktop_LeftSidebar_Id` / `.YourLibraryX`, climbing to its wrapper directly under the scroll content (`[data-overlayscrollbars-viewport] > div`), so the search/sort row stays visible
+- Folder indicator: a `data-ef-indicator` attribute on `<html>` plus CSS on our own `.ef-has-image` slot; grid vs list told apart by `[data-encore-id="card"]`. Stacked cards in list rows draw on the slot's parent, which is made `position: relative` while that style is on.
 
 If Spotify renames these classes in a future build, decoration will silently no-op (no errors thrown) and the issue will be a selector update.
 

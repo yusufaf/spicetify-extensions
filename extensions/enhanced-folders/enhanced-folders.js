@@ -14,6 +14,8 @@
   const LOG_PREFIX = "[Enhanced Folders]";
   const ACTIVE_FLAG = "__enhancedFoldersActive";
   const STORAGE_KEY = "enhanced-folders:data";
+  /** Folder-indicator choice, outside the schema and Export/Import. */
+  const INDICATOR_KEY = "enhanced-folders:indicator";
   const SCHEMA_VERSION = 1;
   const STYLE_ID = "enhanced-folders-styles";
   const DECOR_ATTR = "data-ef-decorated";
@@ -253,6 +255,68 @@
     const store = loadAll();
     delete store.folders[folderId];
     saveAll(store);
+  }
+  //#endregion
+
+  //#region Folder indicator
+  /**
+   * A mark on folders that have a custom image, so they don't pass for
+   * playlists. The choice is an attribute on <html>; CSS keyed on it and on our
+   * own .ef-has-image slot draws the mark, so it applies live and goes away
+   * with the image through the normal decoration cleanup.
+   */
+  const INDICATOR_ATTR = "data-ef-indicator";
+  /** @typedef {"none" | "badge" | "stack" | "tab"} Indicator */
+  /** @type {{ value: Indicator, label: string }[]} */
+  const INDICATOR_OPTIONS = [
+    { value: "none", label: "None" },
+    { value: "badge", label: "Corner badge" },
+    { value: "stack", label: "Stacked cards" },
+    { value: "tab", label: "Folder tab" },
+  ];
+  /** Filled folder with a tall tab, so it still reads as a folder at badge size. */
+  const INDICATOR_GLYPH =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="M2 4.5A1.5 1.5 0 0 1 3.5 3H9.5l2.5 4H20.5A1.5 1.5 0 0 1 22 8.5v10A1.5 1.5 0 0 1 20.5 20h-17A1.5 1.5 0 0 1 2 18.5z"/></svg>';
+
+  /**
+   * @param {unknown} value
+   * @returns {Indicator}
+   */
+  function toIndicator(value) {
+    const match = INDICATOR_OPTIONS.find((o) => o.value === value);
+    return match ? match.value : "none";
+  }
+
+  /** @returns {Indicator} */
+  function loadIndicator() {
+    try {
+      return toIndicator(Spicetify.LocalStorage.get(INDICATOR_KEY));
+    } catch {
+      return "none";
+    }
+  }
+
+  /** @param {Indicator} value */
+  function applyIndicator(value) {
+    if (value === "none") {
+      document.documentElement.removeAttribute(INDICATOR_ATTR);
+    } else {
+      document.documentElement.setAttribute(INDICATOR_ATTR, value);
+    }
+  }
+
+  /** @param {Indicator} value */
+  function saveIndicator(value) {
+    try {
+      Spicetify.LocalStorage.set(INDICATOR_KEY, value);
+    } catch (err) {
+      console.error(`${LOG_PREFIX} failed to save the folder indicator`, err);
+      Spicetify.showNotification(
+        "Enhanced Folders: failed to save (storage full?)",
+        true
+      );
+    }
+    applyIndicator(value);
   }
   //#endregion
 
@@ -605,6 +669,7 @@
   function openSettingsModal() {
     const store = loadAll();
     const count = Object.keys(store.folders).length;
+    const indicator = loadIndicator();
     const content = document.createElement("div");
     content.className = "ef-settings-modal";
     content.innerHTML = `
@@ -614,6 +679,15 @@
           ${count} folder${count === 1 ? "" : "s"} customized.
           Right-click any folder in the sidebar and choose <strong>Edit folder details</strong> to set an image or description.
         </p>
+      </div>
+      <div class="ef-settings-section">
+        <h3 class="ef-settings-heading">Folder indicator on custom images</h3>
+        <p class="ef-settings-text">A folder with a custom image can look like a playlist. Mark it as a folder with:</p>
+        <select class="ef-settings-select ef-indicator-select" aria-label="Folder indicator on custom images">
+          ${INDICATOR_OPTIONS.map(
+            (o) => `<option value="${o.value}"${o.value === indicator ? " selected" : ""}>${o.label}</option>`
+          ).join("")}
+        </select>
       </div>
       <div class="ef-settings-section">
         <h3 class="ef-settings-heading">Backup &amp; sync</h3>
@@ -663,6 +737,12 @@
         refreshFoldersViewAfterDataChange();
         Spicetify.showNotification("Re-rendered sidebar");
       });
+    const indicatorSelect = /** @type {HTMLSelectElement | null} */ (
+      content.querySelector(".ef-indicator-select")
+    );
+    indicatorSelect?.addEventListener("change", () =>
+      saveIndicator(toIndicator(indicatorSelect.value))
+    );
 
     Spicetify.PopupModal.display({
       title: "Enhanced Folders",
@@ -1899,6 +1979,19 @@
       .ef-settings-actions {
         display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;
       }
+      .ef-settings-select {
+        align-self: flex-start;
+        margin-top: 6px;
+        padding: 6px 8px;
+        border-radius: 4px;
+        border: 1px solid var(--spice-button-disabled, hsla(0, 0%, 100%, 0.3));
+        background: var(--spice-card, hsla(0, 0%, 100%, 0.1));
+        color: var(--spice-text, #fff);
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .ef-settings-select:focus { outline: none; border-color: var(--spice-button, #1ed760); }
+      .ef-settings-select option { background: var(--spice-main, #282828); color: var(--spice-text, #fff); }
 
       /* Spicetify's isLarge PopupModal stretches its dialog to fill the whole
          viewport regardless of content length; scope the cap to just our modal
@@ -1984,6 +2077,61 @@
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
       .ef-folders-playlist-row .ef-folders-art { flex-basis: 32px; width: 32px; height: 32px; }
+
+      /* ─── Folder indicator ───
+         Keyed on <html data-ef-indicator> and our own .ef-has-image slot, so
+         None adds nothing and removing an image removes the mark. Grid slots
+         sit in a card and don't clip; list slots clip their children. */
+      html[data-ef-indicator="badge"] .ef-has-image::after {
+        content: "";
+        position: absolute;
+        top: clamp(3px, 5%, 8px);
+        left: clamp(3px, 5%, 8px);
+        width: clamp(16px, 18%, 24px);
+        aspect-ratio: 1;
+        border-radius: 4px;
+        background:
+          url("data:image/svg+xml,${encodeURIComponent(INDICATOR_GLYPH)}") center / 70% no-repeat,
+          rgba(0, 0, 0, 0.62);
+        pointer-events: none;
+      }
+      html[data-ef-indicator="badge"] .ef-has-image.ef-legacy-slot::after { z-index: 3; }
+
+      html[data-ef-indicator="stack"] {
+        --ef-stack-1: color-mix(in srgb, var(--spice-subtext, #b3b3b3) 75%, transparent);
+        --ef-stack-2: color-mix(in srgb, var(--spice-subtext, #b3b3b3) 40%, transparent);
+        --ef-stack: 0 -6px 0 -3px var(--ef-stack-1), 0 -12px 0 -6px var(--ef-stack-2);
+      }
+      /* Grid: a pseudo behind the art keeps the slot's own drop shadow. No
+         z-index, so it paints over the card's hover highlight. */
+      html[data-ef-indicator="stack"] [data-encore-id="card"] .ef-has-image::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        box-shadow: var(--ef-stack);
+        pointer-events: none;
+      }
+      /* Lists: the slot clips its children, so draw on its parent, which has
+         the same box and doesn't clip. A folder row's parent is static (a
+         playlist row's is already relative), so position it here. */
+      html[data-ef-indicator="stack"] :has(> .ef-has-image):not([data-encore-id="card"] *) {
+        position: relative;
+      }
+      html[data-ef-indicator="stack"] :has(> .ef-has-image):not([data-encore-id="card"] *)::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 4px;
+        box-shadow: var(--ef-stack);
+        pointer-events: none;
+      }
+
+      /* Clip the image, not the slot, so the grid Play button is never cut. */
+      html[data-ef-indicator="tab"] .ef-has-image > .ef-folder-img {
+        clip-path: polygon(0 0, 40% 0, 47% 11%, 100% 11%, 100% 100%, 0 100%);
+      }
+      html[data-ef-indicator="tab"] .ef-has-image { background: transparent; }
     `;
     document.head.appendChild(style);
   }
@@ -2005,6 +2153,7 @@
 
   //#region Observer + bootstrap
   injectStyles();
+  applyIndicator(loadIndicator());
 
   // Initial paint + chip
   scheduleDecorate();
