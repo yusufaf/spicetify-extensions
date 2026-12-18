@@ -823,8 +823,10 @@
   const HIDDEN_ICON_CLASS = "ef-hidden-icon";
   /** Marks a slot whose inline `position: relative` we set. */
   const POSITIONED_ATTR = "data-ef-positioned";
-  /** Marks a row whose `title` tooltip we set. */
+  /** Marks a row whose `title` tooltip we set; holds the row's own title. */
   const TITLE_ATTR = "data-ef-title";
+  /** The `title` value we set, to tell it apart from one React wrote since. */
+  const TITLE_SET_ATTR = "data-ef-title-set";
   /** Our image in a pre-1.3.4 legacy slot, which keeps the old z-index. */
   const LEGACY_IMG_CLASS = "ef-folder-img-legacy";
   /** Smallest artwork tile in the sidebar is 48px; anything under this is a badge. */
@@ -852,6 +854,23 @@
   function folderIdFromAnchor(anchorId) {
     const m = /:folder:([0-9a-f]+)$/i.exec(anchorId || "");
     return m ? m[1] : null;
+  }
+
+  /**
+   * A stored entry as decoration may use it, or null when it isn't an object.
+   * Import only checks the store's top-level shape, so an entry or its fields
+   * can be anything; fields of the wrong type count as unset.
+   * @param {unknown} entry
+   * @returns {FolderData | null}
+   */
+  function usableEntry(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const { image, description } = /** @type {Record<string, unknown>} */ (entry);
+    return {
+      image: typeof image === "string" && image ? image : undefined,
+      description:
+        typeof description === "string" && description ? description : undefined,
+    };
   }
 
   /**
@@ -1001,21 +1020,28 @@
 
   /**
    * Set or clear the description tooltip. TITLE_ATTR holds the row's own
-   * `title` from before we set ours, so clearing puts it back.
+   * `title` from before we set ours, so clearing puts it back. If React has
+   * written a new title since (TITLE_SET_ATTR no longer matches), that one is
+   * the row's own now: keep it rather than restore an older one.
    * @param {Element} rowEl
    * @param {string | undefined} description
    */
   function setRowTooltip(rowEl, description) {
+    const title = rowEl.getAttribute("title");
+    const ours =
+      rowEl.hasAttribute(TITLE_ATTR) && title === rowEl.getAttribute(TITLE_SET_ATTR);
     if (description) {
-      if (!rowEl.hasAttribute(TITLE_ATTR)) {
-        rowEl.setAttribute(TITLE_ATTR, rowEl.getAttribute("title") ?? "");
-      }
+      if (!ours) rowEl.setAttribute(TITLE_ATTR, title ?? "");
       rowEl.setAttribute("title", description);
+      rowEl.setAttribute(TITLE_SET_ATTR, description);
     } else if (rowEl.hasAttribute(TITLE_ATTR)) {
-      const own = rowEl.getAttribute(TITLE_ATTR);
-      if (own) rowEl.setAttribute("title", own);
-      else rowEl.removeAttribute("title");
+      if (ours) {
+        const own = rowEl.getAttribute(TITLE_ATTR);
+        if (own) rowEl.setAttribute("title", own);
+        else rowEl.removeAttribute("title");
+      }
       rowEl.removeAttribute(TITLE_ATTR);
+      rowEl.removeAttribute(TITLE_SET_ATTR);
     }
   }
 
@@ -1079,10 +1105,10 @@
       wasThisFolder &&
       current &&
       currentSlot?.classList.contains("ef-has-image") &&
-      (!currentSlot.hasAttribute(POSITIONED_ATTR) ||
-        currentSlot.style.position === "relative") &&
       (current.classList.contains(LEGACY_IMG_CLASS) ||
-        rowEl.querySelector(`.${HIDDEN_ICON_CLASS}`))
+        currentSlot.querySelector(`.${HIDDEN_ICON_CLASS}`)) &&
+      // A style read, not a layout read: the slot must still size the image
+      getComputedStyle(currentSlot).position !== "static"
     ) {
       if (current.getAttribute("src") !== data.image) current.src = data.image;
       return true;
@@ -1090,7 +1116,7 @@
 
     // No artwork box on this layout (compact list) or not measurable right
     // now (hidden, mid-transition): drop any image left from another layout
-    // and skip; a later pass retries.
+    // and skip; decorateAllFolders retries a few times.
     const target = findArtworkSlot(rowEl);
     if (!target) {
       removeImages(rowEl);
@@ -1132,13 +1158,21 @@
 
   /**
    * Undo decorations that no longer match: a row now rendering a different
-   * item, or a folder whose customization was removed.
+   * item, a folder whose customization was removed, or a row outside Your
+   * Library (decorated in a pass that ran while the sidebar was missing).
+   * Looks document-wide, since only we set DECOR_ATTR.
    * @param {Store} store
    */
   function sweepStaleDecorations(store) {
-    libraryRoot().querySelectorAll(`[${DECOR_ATTR}]`).forEach((rowEl) => {
+    const root = libraryRoot();
+    document.querySelectorAll(`[${DECOR_ATTR}]`).forEach((rowEl) => {
       const id = rowFolderId(rowEl);
-      if (!id || id !== rowEl.getAttribute(DECOR_ATTR) || !store.folders[id]) {
+      if (
+        (root !== document && !root.contains(rowEl)) ||
+        !id ||
+        id !== rowEl.getAttribute(DECOR_ATTR) ||
+        !usableEntry(store.folders[id])
+      ) {
         undecorateRow(rowEl);
       }
     });
@@ -1156,6 +1190,13 @@
 
   /** Last diagnostic logged, so each state logs once rather than per mutation. */
   let _lastDecorateNote = "";
+  /**
+   * Retries left for rows whose artwork box couldn't be found. Mutations
+   * drive decoration, and a row caught mid-transition may not mutate again;
+   * reset once every row is placed. Compact list spends them and stops.
+   */
+  const ARTWORK_RETRIES = 3;
+  let _artworkRetriesLeft = ARTWORK_RETRIES;
 
   function decorateAllFolders() {
     const store = loadAll();
@@ -1166,22 +1207,29 @@
     let rendered = 0;
     let noArtwork = 0;
     for (const id of ids) {
-      const data = store.folders[id];
-      // Import only checks the top-level shape, so an entry can be anything
-      if (!data || typeof data !== "object") continue;
+      const data = usableEntry(store.folders[id]);
+      if (!data) continue;
       for (const row of rowsById.get(id) || []) {
         rendered += 1;
-        let placed = false;
         try {
-          placed = decorateRow(row, id, data);
+          // Only count rows that are laid out: a hidden sidebar or the
+          // Folders view has no artwork to find either, and that isn't a
+          // markup change.
+          if (!decorateRow(row, id, data) && row.getBoundingClientRect().width > 0) {
+            noArtwork += 1;
+          }
         } catch (err) {
           // Decoration must never throw into its callers (save, import, observer)
           console.debug(`${LOG_PREFIX} decorating folder ${id} failed`, err);
         }
-        // Only count rows that are laid out: a hidden sidebar or the Folders
-        // view has no artwork to find either, and that isn't a markup change.
-        if (!placed && row.getBoundingClientRect().width > 0) noArtwork += 1;
       }
+    }
+
+    if (noArtwork === 0) {
+      _artworkRetriesLeft = ARTWORK_RETRIES;
+    } else if (_artworkRetriesLeft > 0) {
+      _artworkRetriesLeft -= 1;
+      setTimeout(scheduleDecorate, 500);
     }
 
     const note =

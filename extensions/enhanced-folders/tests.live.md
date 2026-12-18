@@ -87,6 +87,7 @@ JSON.parse(Spicetify.LocalStorage.get('enhanced-folders:data') || 'null')
 ## T9: Bad storage entries and stray anchors never throw
 
 - Set the entry of a folder that is rendered right now to `null`, and add an entry whose value is a string. Cause a sidebar mutation. Assert no uncaught error, other folders keep their images, and the null folder is not decorated.
+- Replace a decorated folder's entry with a string, then with `{ image: 123 }`. After a mutation each time: no image, the folder icon visible (no `ef-hidden-icon`), no tooltip.
 - Open the Folders view (chip): no "markup changed" debug note is logged while the native list is hidden. Close it: images come back.
 - Play a folder so Now Playing or the queue shows it: assert no element outside `#Desktop_LeftSidebar_Id` gets `data-ef-decorated`.
 - Restore the storage snapshot.
