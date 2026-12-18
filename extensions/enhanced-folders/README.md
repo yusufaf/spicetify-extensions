@@ -89,7 +89,7 @@ The export format is a single JSON document keyed by folder ID:
 }
 ```
 
-Import keeps only inline `data:image/` images; any other `image` value (a remote URL, say) is dropped.
+Import keeps only inline `data:image/` images. Any other `image` value (a remote URL, say) is skipped: Merge keeps the folder's local image in its place, Replace leaves the folder without one.
 
 ## Troubleshooting
 

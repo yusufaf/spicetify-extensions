@@ -464,7 +464,7 @@
     const folderName = folderMeta?.name || "Folder";
     const existing = getFolderData(folderId);
     /** @type {string | null} */
-    let pendingImage = existing.image || null;
+    let pendingImage = isInlineImage(existing.image) ? existing.image : null;
 
     const content = document.createElement("div");
     content.className = "ef-edit-modal";
@@ -635,12 +635,14 @@
       ${sharedFooterHtml(EXT)}
     `;
 
+    // Open the next modal after this click finishes: displayed synchronously,
+    // the same click reaches the modal's outside-click handler and closes it.
     content
       .querySelector(".ef-settings-export")
-      ?.addEventListener("click", () => openExportModal());
+      ?.addEventListener("click", () => setTimeout(openExportModal, 0));
     content
       .querySelector(".ef-settings-import")
-      ?.addEventListener("click", () => openImportModal());
+      ?.addEventListener("click", () => setTimeout(openImportModal, 0));
     content
       .querySelector(".ef-settings-cleanup")
       ?.addEventListener("click", async () => {
@@ -780,13 +782,18 @@
         Spicetify.showNotification("Unrecognized data shape", true);
         return;
       }
-      // A shared export could point an image at a remote URL; keep inline ones only
-      for (const entry of Object.values(incoming.folders)) {
+      const current = loadAll();
+      // A shared export could point an image at a remote URL; keep inline
+      // ones only. Merge keeps the local image an entry would otherwise lose.
+      let dropped = 0;
+      for (const [id, entry] of Object.entries(incoming.folders)) {
         if (entry && typeof entry === "object" && "image" in entry && !isInlineImage(entry.image)) {
-          delete entry.image;
+          dropped += 1;
+          const local = current.folders[id]?.image;
+          if (!replace && isInlineImage(local)) entry.image = local;
+          else delete entry.image;
         }
       }
-      const current = loadAll();
       const merged = replace
         ? { schemaVersion: SCHEMA_VERSION, folders: { ...incoming.folders } }
         : {
@@ -797,7 +804,8 @@
       const count = Object.keys(incoming.folders).length;
       Spicetify.PopupModal.hide();
       Spicetify.showNotification(
-        `${replace ? "Replaced" : "Merged"} ${count} folder${count === 1 ? "" : "s"}`
+        `${replace ? "Replaced" : "Merged"} ${count} folder${count === 1 ? "" : "s"}` +
+          (dropped ? `; skipped ${dropped} non-inline image${dropped === 1 ? "" : "s"}` : "")
       );
       decorateAllFolders();
       refreshFoldersViewAfterDataChange();
@@ -836,6 +844,8 @@
   );
   /** Marks the native folder icon (or its wrapper) we hid under an image. */
   const HIDDEN_ICON_CLASS = "ef-hidden-icon";
+  /** Marks a pre-1.3.4 legacy slot, whose native icon CSS hides. */
+  const LEGACY_SLOT_CLASS = "ef-legacy-slot";
   /** Marks a slot whose inline `position: relative` we set. */
   const POSITIONED_ATTR = "data-ef-positioned";
   /** Marks a row whose `title` tooltip we set; holds the row's own title. */
@@ -1079,7 +1089,7 @@
       .querySelectorAll(`.ef-has-image, .${HIDDEN_ICON_CLASS}, [${POSITIONED_ATTR}]`)
       .forEach((n) => {
         if (n === keepSlot || n === keepIcon) return;
-        n.classList.remove("ef-has-image", HIDDEN_ICON_CLASS);
+        n.classList.remove("ef-has-image", LEGACY_SLOT_CLASS, HIDDEN_ICON_CLASS);
         if (n.hasAttribute(POSITIONED_ATTR)) {
           /** @type {HTMLElement} */ (n).style.position = "";
           n.removeAttribute(POSITIONED_ATTR);
@@ -1169,6 +1179,7 @@
     }
     if (img.getAttribute("src") !== data.image) img.src = data.image;
     slot.classList.add("ef-has-image");
+    slot.classList.toggle(LEGACY_SLOT_CLASS, legacy);
     iconEl?.classList.add(HIDDEN_ICON_CLASS);
     return true;
   }
@@ -1209,14 +1220,11 @@
   let _lastDecorateNote = "";
   /**
    * Retries left for rows whose artwork box couldn't be found. Mutations
-   * drive decoration, and a row caught mid-transition may not mutate again.
-   * Refilled when every row is placed or the count of rows without artwork
-   * changes (a view switch), so Compact list spends them once and stops
-   * without starving the next view.
+   * drive decoration, and a row caught mid-transition may not mutate again;
+   * reset once every row is placed. Compact list spends them and stops.
    */
   const ARTWORK_RETRIES = 3;
   let _artworkRetriesLeft = ARTWORK_RETRIES;
-  let _lastNoArtwork = 0;
 
   function decorateAllFolders() {
     try {
@@ -1254,11 +1262,9 @@
       }
     }
 
-    if (noArtwork === 0 || noArtwork !== _lastNoArtwork) {
+    if (noArtwork === 0) {
       _artworkRetriesLeft = ARTWORK_RETRIES;
-    }
-    _lastNoArtwork = noArtwork;
-    if (noArtwork > 0 && _artworkRetriesLeft > 0) {
+    } else if (_artworkRetriesLeft > 0) {
       _artworkRetriesLeft -= 1;
       setTimeout(scheduleDecorate, 500);
     }
@@ -1745,10 +1751,10 @@
          Play button, whose icon they would hide. */
       .ef-hidden-icon { opacity: 0; }
       .ef-folder-img-legacy { z-index: 2; }
-      .ef-has-image:has(> .ef-folder-img-legacy) > svg,
-      .ef-has-image:has(> .ef-folder-img-legacy) > :not(.ef-folder-img) > svg,
-      .ef-has-image:has(> .ef-folder-img-legacy) > [class*="placeholder"],
-      .ef-has-image:has(> .ef-folder-img-legacy) > [class*="Placeholder"] {
+      .ef-has-image.ef-legacy-slot > svg,
+      .ef-has-image.ef-legacy-slot > :not(.ef-folder-img) > svg,
+      .ef-has-image.ef-legacy-slot > [class*="placeholder"],
+      .ef-has-image.ef-legacy-slot > [class*="Placeholder"] {
         visibility: hidden;
       }
 
