@@ -152,12 +152,12 @@ test("takes the playing song from the queue, since the player's state lags behin
   const track = (uri, uid, provider = "context") => ({ contextTrack: { uri, uid }, provider });
   const PlayerAPI = {
     _state: { item: { uri: "old", uid: "old" } },
-    _queue: { _queue: { track: track("a", "row-a"), nextTracks: [track("m", "q1", "queue"), track("b", "q2"), track("x", "row-x")], prevTracks: [track("p", "row-p"), {}] } },
+    _queue: { _queue: { track: track("a", "row-a"), nextTracks: [track("m", "q1", "queue"), track("b", "q2"), track("x", null)], prevTracks: [track("p", "row-p"), {}] } },
   };
   globalThis.Spicetify = { Platform: { PlayerAPI } };
   assert.deepEqual(ltSnapshot(), {
     playing: song("a"),
-    upcoming: [song("m", { uid: "q1", queued: true }), song("b", { uid: "q2", copy: true }), song("x")],
+    upcoming: [song("m", { uid: "q1", queued: true }), song("b", { uid: "q2", copy: true }), song("x", { uid: "" })],
     previous: [song("p")],
   });
   PlayerAPI._queue._queue = null;

@@ -369,13 +369,13 @@ function ltIsLocalPlayback() {
 
 /**
  * @param {string} uri
- * @param {string|undefined} uid Songs added by an extension get one that starts with "q".
+ * @param {string|null|undefined} uid Songs added by an extension get one that starts with "q".
  * @param {string|undefined} provider "queue" for songs the user queued.
  * @returns {UpcomingSong}
  */
-function ltSong(uri, uid = '', provider) {
+function ltSong(uri, uid, provider) {
   const queued = provider === 'queue';
-  return { uri, uid, queued, copy: !queued && uid.startsWith('q') };
+  return { uri, uid: uid ?? '', queued, copy: !queued && Boolean(uid?.startsWith('q')) };
 }
 
 /**
