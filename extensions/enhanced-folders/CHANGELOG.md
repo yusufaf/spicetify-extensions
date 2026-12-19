@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/yusufaf/spicetify-extensions/compare/enhanced-folders-v1.2.0...enhanced-folders-v1.3.0) (2026-12-18)
+
+
+### Features
+
+* **enhanced-folders:** add an optional folder indicator for custom images ([#37](https://github.com/yusufaf/spicetify-extensions/issues/37)) ([11da74e](https://github.com/yusufaf/spicetify-extensions/commit/11da74e8291084650c509374daf2b90e88dd1f2f))
+* **enhanced-folders:** show custom folder images in grid view ([#34](https://github.com/yusufaf/spicetify-extensions/issues/34)) ([8a6d2d7](https://github.com/yusufaf/spicetify-extensions/commit/8a6d2d77cf72ecb49d170822709641f01a6797e5)), closes [#17](https://github.com/yusufaf/spicetify-extensions/issues/17)
+
+
+### Bug Fixes
+
+* **enhanced-folders:** harden grid-image decoration and reopen Import/Export ([#36](https://github.com/yusufaf/spicetify-extensions/issues/36)) ([0965b1c](https://github.com/yusufaf/spicetify-extensions/commit/0965b1c9b630dd98a6e547168e85084468a49b01))
+
 ## [1.2.0](https://github.com/yusufaf/spicetify-enhanced-folders/compare/v1.1.0...v1.2.0) (2026-10-24)
 
 
