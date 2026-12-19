@@ -14,6 +14,7 @@ export const EXTENSIONS = [
     { label: 'Producers', order: 6, slug: 'producers' },
     { label: 'RateYourMusic Integration', order: 7, slug: 'rym' },
     { label: 'Smart Add', order: 8, slug: 'smart-add' },
+    { label: 'Trim Points', order: 9, slug: 'trim-points' },
 ]
 
 // The guides folder sits beside the generated extension folders, which the sync

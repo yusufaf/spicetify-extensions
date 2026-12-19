@@ -12,6 +12,7 @@ Extensions for the Spotify desktop client, built for [Spicetify](https://spiceti
 | [Producers](extensions/producers) | Show each track's producers, from Spotify's own credits, as a column on album and playlist pages. |
 | [RateYourMusic Integration](extensions/rym) | Quick access to RateYourMusic album and artist pages directly from Spotify's Now Playing sidebar |
 | [Smart Add](extensions/smart-add) | Suggests your mapped playlists first in Spotify's Add to playlist menu |
+| [Trim Points](extensions/trim-points) | Save a start and end point for any track, and Spotify skips the rest every time it plays |
 
 Each extension is a single JavaScript file with no build step, in its own folder under `extensions/`.
 

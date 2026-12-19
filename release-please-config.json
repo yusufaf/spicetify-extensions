@@ -58,6 +58,14 @@
       "extra-files": [
         "smart-add.js"
       ]
+    },
+    "extensions/trim-points": {
+      "release-type": "simple",
+      "component": "trim-points",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "trim-points.js"
+      ]
     }
   }
 }

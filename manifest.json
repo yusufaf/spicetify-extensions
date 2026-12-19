@@ -156,5 +156,25 @@
       "suggestions",
       "podcasts"
     ]
+  },
+  {
+    "name": "Trim Points",
+    "description": "Save a start and end point for any track, and Spotify skips the rest every time it plays.",
+    "preview": "extensions/trim-points/preview.png",
+    "main": "extensions/trim-points/trim-points.js",
+    "readme": "extensions/trim-points/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "trim",
+      "skip intro",
+      "start time",
+      "end time",
+      "playback"
+    ]
   }
 ]
