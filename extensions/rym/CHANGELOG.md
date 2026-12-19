@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](https://github.com/yusufaf/spicetify-extensions/compare/rym-v1.2.0...rym-v1.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **rym:** put the card back under the track title ([#42](https://github.com/yusufaf/spicetify-extensions/issues/42)) ([85bcb42](https://github.com/yusufaf/spicetify-extensions/commit/85bcb42f82c094e1844b1ba33374a19a7ede0789))
+
 ## [1.2.0](https://github.com/yusufaf/spicetify-rym/compare/v1.1.0...v1.2.0) (2026-11-01)
 
 
