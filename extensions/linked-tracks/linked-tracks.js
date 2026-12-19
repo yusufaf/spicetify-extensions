@@ -1,7 +1,7 @@
 // NAME: Linked Tracks
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 0.0.0
+// VERSION: 0.1.0
 // x-release-please-end-version
 // DESCRIPTION: Link songs in a playlist so that shuffle always plays them together and in order
 
@@ -24,7 +24,7 @@ const EXT = {
   name: 'Linked Tracks',
   slug: 'linked-tracks',
   // x-release-please-start-version
-  version: '0.0.0',
+  version: '0.1.0',
   // x-release-please-end-version
   footerPrefix: 'lt-window',
 };
