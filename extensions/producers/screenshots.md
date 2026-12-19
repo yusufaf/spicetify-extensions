@@ -2,6 +2,8 @@
 
 Captured with the `spicetify-screenshots` skill (`shoot.mjs`) from a live client on the stock theme. Only public albums are shown; no fixtures are needed, because the credits come from Spotify.
 
+Run `node shoot.mjs stock` first: `shot` refuses to capture a themed client.
+
 ## Shot list
 
 | File | Page | Viewport | What it must show |

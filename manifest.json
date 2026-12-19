@@ -2,7 +2,7 @@
   {
     "name": "Album Length",
     "description": "Show the length of each track's source album/EP inline in playlists, Liked Songs, and the Queue.",
-    "preview": "extensions/album-length/album-inline.png",
+    "preview": "extensions/album-length/preview.png",
     "main": "extensions/album-length/album-length.js",
     "readme": "extensions/album-length/README.md",
     "authors": [

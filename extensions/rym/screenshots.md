@@ -6,6 +6,8 @@ makes a capture run mechanical instead of exploratory.
 Extension file: `rym-integration.js`
 Storage key: `rym-extension-config`
 
+Run `node shoot.mjs stock` before measuring or capturing anything.
+
 ## Fixtures
 
 `rym-extension-config` set to `null`, so the card renders with `DEFAULT_CONFIG` and makes no
@@ -51,9 +53,14 @@ the card ends at y≈765.
 | `now-playing.png` | panel header, cover, title, card | `--rect 1052,64,380,717 --scale 2` | README hero |
 | `preview.png` | title and card | `--rect 1052,393,380,380 --scale 2` | Marketplace card |
 | `settings.png` | RYM Settings modal, opened from the profile menu (**RYM**) | `viewport 1440 1100`, then `--selector ".rym-modal" --scale 1` (1x, like `tooltip.png` and `compact-mode.png`, so the table row stays a sensible height) | README Screenshots table |
+| `compact-mode.png` | the card with `{"compactMode":true}` seeded | `viewport 1922 1000`, card scrolled into view, `--selector "#rym-container" --pad 4` (1x) | README Screenshots table |
+| `tooltip.png` | the card on default config, album link hovered | same, after `hover "#rym-container .rym-album-link"` | README Screenshots table |
 
 ## Framing notes
 
+- Other extensions that draw in the Now Playing panel change what is behind the card. Spicy
+  Lyrics tints the whole panel: block its script for the page load before shooting.
+- Check the tooltip with `verify ".rym-tooltip.visible" --text "rateyourmusic.com"`.
 - Stop at the bottom of the card. Below it are the Lyrics, About the artist and Next in
   queue sections, and the queue is personal.
 - The main view is not part of any shot: album pages show green checks for liked tracks.

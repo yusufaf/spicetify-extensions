@@ -811,7 +811,7 @@ async function runCell(conn, spec, prepared, ctx) {
     // Always clipped: a full-viewport shot carries the user's library sidebar
     // and now-playing bar into a report that may get shared.
     const file = `${slug(cell.theme)}--${slug(cell.scheme ?? 'default') || 'default'}--${slug(sk)}.png`;
-    const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8)]);
+    const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8), '--allow-theme']);
     if (shot.ok) cell.shots[sk] = file;
     else cell.shotErrors = { ...cell.shotErrors, [sk]: shot.out.split('\n').pop() };
   }

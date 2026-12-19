@@ -53,12 +53,10 @@ Client geometry below assumes `viewport 1440 900`. Re-measure if that changes.
 ```
 node shoot.mjs snapshot --prefix "listening-list" backup.json
 node shoot.mjs restore screenshots/fixtures/albums-8.json
+node shoot.mjs stock
 node shoot.mjs viewport 1440 900
 node shoot.mjs reload                 # REQUIRED: llData is read once at boot
 node shoot.mjs wait "window.Spicetify?.Platform?.History?.push!==undefined" 30
-# stock theme: the Marketplace re-injects its CSS a moment after load
-node shoot.mjs wait "document.querySelectorAll('style.marketplaceCSS').length>=2" 30
-#   then disable both sheets via eval, and re-enable before finishing
 node shoot.mjs navigate /album/1bt6q2SruMsBtcerNVtpZB     # Rumours, Fleetwood Mac
 ```
 

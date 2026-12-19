@@ -6,7 +6,7 @@
 
 A [Spicetify](https://spicetify.app/) extension that surfaces the length of each track's source album / EP inline in playlists, Liked Songs, and the Queue — so you can see at a glance how long the whole project is without clicking into the album.
 
-![Inline album length badges in a playlist](album-inline.png)
+![A playlist with each track's album length under the album name](album-inline.png)
 
 ## Why
 
@@ -14,7 +14,7 @@ If you keep playlists made of tracks pulled from different albums and EPs, Spoti
 
 ## Features
 
-- Inline badge appended to the existing **Album** cell in tracklists (e.g. `Currents · 51m`).
+- Album length shown under the album name in the existing **Album** column (or under the song length, if you prefer).
 - Works in **Playlists**, **Liked Songs**, and the **Queue** — toggle each surface independently.
 - Format options: `42m` / `1h 23m`, `42:13`, `1 hour 23 minutes`, or auto-hybrid.
 - Tooltip mode if you'd rather see the length on hover.
@@ -47,7 +47,7 @@ Requires [Spicetify](https://spicetify.app/docs/getting-started), installed and 
 
 ## Display modes
 
-Inline (default) shows the length appended to the album name. Tooltip mode hides it until you hover the album cell.
+Subtext (default) always shows the length under the album name. Tooltip mode hides it until you hover the album name.
 
 | Tooltip on hover |
 | --- |
@@ -61,7 +61,8 @@ Open the Spotify profile dropdown (top-right) → **Album Length**.
 
 | Setting | Description |
 | --- | --- |
-| Display mode | `Inline` (default), `Tooltip`, or `Column` (coming soon) |
+| Display mode | `Subtext` (default) or `Tooltip` |
+| Placement | Under the album name (default) or under the song length |
 | Format | `Short` (`1h 23m`), `Colon` (`1:23:00`), `Long` (`1 hour 23 minutes`), `Auto` |
 | Show on | Playlists / Liked Songs / Queue — toggle each |
 | Hide singles | Suppresses the badge for 1-track "albums" (default on) |

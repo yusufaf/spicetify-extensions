@@ -9,7 +9,9 @@
 //
 // SESSION MODEL: a CDP emulation override dies with the session that set it, and
 // every invocation of this script is a new session. So the active override is
-// persisted to .shoot-state.json and re-asserted on connect. Without that, an
+// persisted to .shoot-state.json and re-asserted on connect. `stock` persists the
+// same way, because Marketplace re-injects its CSS on reload, on a timer and on
+// song change. Without that, an
 // override set by one command silently evaporates during the next one, and
 // `reset-viewport` reports success while changing nothing.
 //
@@ -17,9 +19,11 @@
 //   node shoot.mjs viewport <w> <h>           override viewport size
 //   node shoot.mjs reset-viewport             clear it (re-asserts first, then clears)
 //   node shoot.mjs status                     print live viewport vs. expected
+//   node shoot.mjs stock                      strip the Marketplace theme until reset-viewport
 //   node shoot.mjs reload [sec]               reload xpui and wait for the extension
 //   node shoot.mjs navigate <path> [sec]      Spicetify History.push, e.g. /album/<id>
 //   node shoot.mjs click <selector> [opts]    real mouse dispatch (--text, --index)
+//   node shoot.mjs hover <selector> [opts]    real mouse move, for tooltips (--text, --index)
 //   node shoot.mjs wait "<jsPredicate>" [sec] poll until predicate is truthy
 //   node shoot.mjs verify <selector> [opts]   structural proof an element is really rendered
 //   node shoot.mjs shot <out.png> [opts]      capture PNG
@@ -33,9 +37,10 @@
 //   --scale <n>        re-rasterise at n x (this is what produces hi-dpi output;
 //                      deviceScaleFactor is inert on the Spotify client)
 //   --allow-overlap    capture even if the clip extends past the viewport
+//   --allow-theme      capture even if a theme is active (diagnostic shots only)
 //
-// click / verify options:
-//   --text <s>         disambiguate by visible text (click), required text (verify)
+// click / hover / verify options:
+//   --text <s>         disambiguate by visible text (click, hover), required text (verify)
 //   --index <n>        pick the nth match
 //   --within <css>     require the match to sit inside this ancestor
 //   --svg-path <p>     require a descendant <path d> starting with p
@@ -60,6 +65,15 @@ const hasFlag = name => argv.includes(name);
 
 const readState = () => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null);
 const writeState = s => (s ? writeFileSync(STATE, JSON.stringify(s)) : existsSync(STATE) && rmSync(STATE));
+
+// Spicetify's own defaults, i.e. what a client with no theme renders.
+const STOCK_COLORS = {
+  '--spice-main': '#121212',
+  '--spice-sidebar': '#000000',
+  '--spice-text': '#ffffff',
+  '--spice-subtext': '#b3b3b3',
+  '--spice-button': '#1db954',
+};
 
 async function xpuiTarget() {
   const res = await fetch(`http://127.0.0.1:${PORT}/json`);
@@ -128,6 +142,46 @@ const buildVerifier = (selector, { text, within, svgPath, min }) => `(() => {
            reasons: [...new Set(checks.filter(c => c !== 'ok'))] };
 })()`;
 
+// What keeps the page from looking like a client with no theme. Tests content, not
+// presence: a clean client still carries an empty snippets tag and an empty user.css.
+// Comparing against fixed colours also catches a theme applied with `spicetify apply`,
+// which rewrites colors.css itself.
+function pageThemeProblems(stockColors) {
+  const problems = [];
+  if (document.querySelector('script.marketplaceScript')) {
+    problems.push('a Marketplace theme with theme.js is active; its changes cannot be undone at runtime. Turn the theme off in Marketplace');
+  }
+  const injected = document.querySelectorAll('style.marketplaceCSS, style.marketplaceSnippets, style.themeMatrix');
+  const filled = [...injected].filter(el => el.textContent.trim());
+  if (filled.length) problems.push(`theme CSS is active (${filled.map(el => el.className).join(', ')}). Run "stock"`);
+  if (document.querySelector("link[href='user.css']")?.sheet?.cssRules.length) {
+    problems.push('a theme applied with the Spicetify CLI is active (user.css is not empty)');
+  }
+  const root = getComputedStyle(document.documentElement);
+  const off = Object.entries(stockColors)
+    .map(([name, want]) => [name, root.getPropertyValue(name).trim().toLowerCase(), want])
+    .filter(([, live, want]) => live !== want);
+  if (off.length) problems.push(`colours are not the defaults: ${off.map(([n, live, want]) => `${n} is ${live || 'unset'}, not ${want}`).join('; ')}`);
+  return problems;
+}
+
+// Returns how many style tags it emptied. They are emptied rather than removed so
+// Marketplace still finds the tags it expects to update.
+function pageStripTheme() {
+  const filled = [...document.querySelectorAll('style.marketplaceCSS, style.marketplaceSnippets')]
+    .filter(el => el.textContent.trim());
+  for (const el of filled) el.textContent = '';
+  return filled.length;
+}
+
+const themeProblems = conn => evaluate(conn, `(${pageThemeProblems})(${JSON.stringify(STOCK_COLORS)})`);
+
+async function stripTheme(conn) {
+  if (!await evaluate(conn, `(${pageStripTheme})()`)) return;
+  // Colours and layout ease to their new values; capturing sooner blends the two.
+  await new Promise(r => setTimeout(r, 600));
+}
+
 async function resolveTarget(conn, selector, { text, index }) {
   return evaluate(conn, `(() => {
     let els = [...document.querySelectorAll(${JSON.stringify(selector)})];
@@ -140,6 +194,20 @@ async function resolveTarget(conn, selector, { text, index }) {
     if (r.width === 0 || r.height === 0) return { error: 'matched element has no layout' };
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   })()`);
+}
+
+// Where to aim the mouse. An element scrolled out of view still has a box, and input
+// dispatched there lands on nothing while looking like it worked.
+async function mousePoint(conn, selector, opts, action) {
+  const box = await resolveTarget(conn, selector, opts);
+  if (box?.error) throw new Error(`${action} ${selector}: ${box.error}`);
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2);
+  const [w, h] = await evaluate(conn, '[innerWidth, innerHeight]');
+  if (x < 0 || y < 0 || x >= w || y >= h) {
+    throw new Error(`${action} ${selector}: its centre (${x},${y}) is outside the ${w}x${h} viewport. Scroll it into view first.`);
+  }
+  return { x, y };
 }
 
 (async () => {
@@ -156,6 +224,7 @@ async function resolveTarget(conn, selector, { text, index }) {
       deviceScaleFactor: 0, mobile: false,
     });
   }
+  if (state?.stock && cmd !== 'reset-viewport') await stripTheme(conn);
 
   const opts = {
     text: flag('--text'),
@@ -171,7 +240,7 @@ async function resolveTarget(conn, selector, { text, index }) {
     await conn.send('Emulation.setDeviceMetricsOverride', {
       width: w, height: h, deviceScaleFactor: 0, mobile: false,
     });
-    writeState({ viewport: { width: w, height: h } });
+    writeState({ ...readState(), viewport: { width: w, height: h } });
     const live = await evaluate(conn, 'innerWidth');
     if (live !== w) throw new Error(`override did not take: innerWidth=${live}, wanted ${w}`);
     console.log(`viewport ${w}x${h} (use --scale for hi-dpi output; deviceScaleFactor is inert here)`);
@@ -193,6 +262,14 @@ async function resolveTarget(conn, selector, { text, index }) {
     }
     const [w, outer] = await evaluate(conn, '[innerWidth, outerWidth]');
     console.log(`viewport override cleared and verified (innerWidth=${w}, outerWidth=${outer})`);
+    if (state?.stock) console.log('NOTE: the theme is still stripped from the live page; "reload" brings it back.');
+
+  } else if (cmd === 'stock') {
+    await stripTheme(conn);
+    const problems = await themeProblems(conn);
+    if (problems.length) throw new Error(`not a stock client: ${problems.join('; ')}`);
+    writeState({ ...readState(), stock: true });
+    console.log('stock theme verified; later commands re-apply it until reset-viewport');
 
   } else if (cmd === 'status') {
     const [w, h, outer, dpr] = await evaluate(conn, '[innerWidth, innerHeight, outerWidth, devicePixelRatio]');
@@ -205,6 +282,13 @@ async function resolveTarget(conn, selector, { text, index }) {
     const seconds = Number(argv[1]) || 10;
     await conn.send('Page.reload', { ignoreCache: false });
     await pollUntil(conn, 'document.readyState === "complete"', seconds * 1000);
+    if (state?.stock) {
+      // Marketplace injects its CSS after a network fetch. Waiting here keeps layout
+      // measurements from being taken while the theme is still arriving; `shot`
+      // checks again in any case.
+      await new Promise(r => setTimeout(r, 4000));
+      await stripTheme(conn);
+    }
     console.log('reloaded (extensions re-init on load; wait on your readiness predicate before capturing)');
 
   } else if (cmd === 'navigate') {
@@ -225,10 +309,7 @@ async function resolveTarget(conn, selector, { text, index }) {
   } else if (cmd === 'click') {
     const selector = argv[1];
     if (!selector) throw new Error('click needs a selector');
-    const box = await resolveTarget(conn, selector, opts);
-    if (box?.error) throw new Error(`click ${selector}: ${box.error}`);
-    const x = Math.round(box.x + box.width / 2);
-    const y = Math.round(box.y + box.height / 2);
+    const { x, y } = await mousePoint(conn, selector, opts, 'click');
     // Real input dispatch. Synthetic el.click() no-ops on Spotify's React menus,
     // which listen for pointer events.
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
@@ -237,6 +318,14 @@ async function resolveTarget(conn, selector, { text, index }) {
       });
     }
     console.log(`clicked ${selector} at ${x},${y}`);
+
+  } else if (cmd === 'hover') {
+    const selector = argv[1];
+    if (!selector) throw new Error('hover needs a selector');
+    const { x, y } = await mousePoint(conn, selector, opts, 'hover');
+    await conn.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 1, y: y + 1 });
+    await conn.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    console.log(`hovering ${selector} at ${x},${y}`);
 
   } else if (cmd === 'wait') {
     const predicate = argv[1];
@@ -267,6 +356,14 @@ async function resolveTarget(conn, selector, { text, index }) {
     const [liveW, liveH] = await evaluate(conn, '[innerWidth, innerHeight]');
     if (want && liveW !== want.width) {
       throw new Error(`viewport drifted: live ${liveW}px, expected ${want.width}px. Re-run "viewport" before capturing.`);
+    }
+
+    if (!hasFlag('--allow-theme')) {
+      const problems = await themeProblems(conn);
+      if (problems.length) {
+        throw new Error(`refusing to capture a themed client: ${problems.join('; ')}. `
+          + 'Pass --allow-theme only for diagnostic shots you will not publish.');
+      }
     }
 
     let clip = null;
@@ -350,7 +447,7 @@ async function resolveTarget(conn, selector, { text, index }) {
 
   } else {
     console.error('unknown command: ' + cmd);
-    console.error('use viewport|reset-viewport|status|reload|navigate|click|wait|verify|shot|snapshot|restore');
+    console.error('use viewport|reset-viewport|status|stock|reload|navigate|click|hover|wait|verify|shot|snapshot|restore');
     process.exit(2);
   }
 
