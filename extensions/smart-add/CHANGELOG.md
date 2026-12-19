@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/yusufaf/spicetify-extensions/compare/smart-add-v0.3.0...smart-add-v0.3.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **smart-add:** keep the settings open when deleting a mapping ([#53](https://github.com/yusufaf/spicetify-extensions/issues/53)) ([6519de3](https://github.com/yusufaf/spicetify-extensions/commit/6519de32b4d2e7da9372045ef21212b0e6f05970))
+
 ## [0.3.0](https://github.com/yusufaf/spicetify-extensions/compare/smart-add-v0.2.0...smart-add-v0.3.0) (2026-12-18)
 
 
