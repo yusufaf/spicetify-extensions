@@ -1,6 +1,6 @@
 # Screenshots — Smart Add
 
-How `preview.png` and the README images are made. Use the `spicetify-screenshots` skill for the mechanics.
+How `preview.png` and the README images are made. Use the `spicetify-screenshots` skill for the mechanics, starting with `node shoot.mjs stock`.
 
 ## Shot list
 

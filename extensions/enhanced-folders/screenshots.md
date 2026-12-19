@@ -41,6 +41,7 @@ existing `enhanced-folders:data`; don't replace it.
 
    ```
    node shoot.mjs restore seed.json
+   node shoot.mjs stock
    node shoot.mjs viewport 1440 1000
    node shoot.mjs reload                 # REQUIRED: data is read at boot
    ```
@@ -63,14 +64,14 @@ node shoot.mjs verify "html[data-ef-indicator] .ef-has-image" --min 1           
 
 ## Indicator shots
 
-These need no throwaway folder: snapshot `enhanced-folders:data`, `enhanced-folders:indicator` and the library view mode (`<user>:items-view`) first, give any existing folder the Road Trip fixture image in `enhanced-folders:data` (local only), switch the library to **Default grid** from its view menu, and set `data-ef-indicator` on `<html>` to `badge`, `stack` and `tab` in turn. The rect is the artwork box alone, so no folder name or neighbouring item is captured. Afterwards switch the view back and restore the snapshot.
+These need no throwaway folder: run `stock`, snapshot `enhanced-folders:data`, `enhanced-folders:indicator` and the library view mode (`<user>:items-view`) first, give any existing folder the Road Trip fixture image in `enhanced-folders:data` (local only), switch the library to **Default grid** from its view menu, set the library width to 396px (as in step 5) so the grid has two columns, and set `data-ef-indicator` on `<html>` to `badge`, `stack` and `tab` in turn. The rect is the artwork box alone, so no folder name or neighbouring item is captured. Afterwards switch the view back and restore the snapshot.
 
 ## Shot list
 
 | Output | Surface | Rect | README caption |
 |---|---|---|---|
 | `preview.png` | six decorated throwaway folder rows in the sidebar | `--rect 16,300,384,384 --scale 2` | Marketplace card and README hero |
-| `indicator-badge.png`, `indicator-stack.png`, `indicator-tab.png` | Default grid (170px card): the artwork box of one folder only, no title | the slot's rect plus 14px on each side, `--scale 2` | README Usage → Folder indicator |
+| `indicator-badge.png`, `indicator-stack.png`, `indicator-tab.png` | Default grid (two columns, 166px card): the artwork box of one folder only, no title | the slot's rect plus 14px on each side, `--scale 2` | README Usage → Folder indicator |
 | `edit-dialog.png` | Edit folder details dialog | `--rect 390,281,660,439 --scale 2` (the `.GenericModal` box inset by 2px, which drops the corners where the page behind shows through) | README Usage |
 
 Never let the sidebar rect reach past the throwaway rows: the rows above and below are the

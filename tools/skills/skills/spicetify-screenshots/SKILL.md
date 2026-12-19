@@ -71,19 +71,26 @@ disambiguation table.
 ## Setup, every session
 
 **1. Stock theme.** A custom theme retints the whole UI and misrepresents what a new installer
-sees. Check first:
+sees. "Stock" means no theme at all, not the CLI's `SpicetifyDefault`, which restyles inputs.
 
 ```
-spicetify config current_theme          # expect empty or "SpicetifyDefault"
+node shoot.mjs stock
 ```
 
-Switching costs a Spotify restart, which interrupts playback — **ask before doing it**, and
-re-run the `spicetify-live-test` symlinks afterwards, since `apply` replaces them with plain
-copies and silently breaks hot reload.
+This strips an active Marketplace theme and its snippets from the live page. There is no
+restart, no `spicetify apply`, and nothing is written to Marketplace. Like the viewport, it is
+kept in `.shoot-state.json` and re-applied by every later command, because Marketplace
+re-injects its CSS on reload, on a timer and on song change. After `reset-viewport`, a
+`reload` brings the user's theme back.
 
-If you cannot switch (user declines, playback in progress, apply is risky): **the shots are
-diagnostic, not publishable.** Say so explicitly in your report, and do not commit them as
-README images.
+`shot` refuses to capture a themed client. `--allow-theme` overrides that for diagnostic
+shots: never commit one. `stock` can't undo a theme that ships JavaScript, or one applied with
+the CLI. Ask the user to turn it off, and wait for them.
+
+**Other extensions are part of the frame too.** If the user's own extensions draw in the area
+you are capturing (a second column, a tinted Now Playing panel), switch them off through their
+config, or block their script for one page load over CDP (`Network.setBlockedURLs`), and put
+them back afterwards.
 
 **2. Fixed viewport.** A stable size makes shots reproducible:
 
@@ -173,6 +180,7 @@ Full manifest and discovery reference: `marketplace-preview.md`.
 | Need | Command |
 |---|---|
 | Fixed viewport | `node shoot.mjs viewport 1440 900` |
+| Strip the theme | `node shoot.mjs stock` |
 | Check for drift | `node shoot.mjs status` |
 | Go to a page | `node shoot.mjs navigate /album/<id>` |
 | Apply seeded state | `node shoot.mjs reload` |
@@ -181,6 +189,7 @@ Full manifest and discovery reference: `marketplace-preview.md`.
 | Square preview | `node shoot.mjs shot preview.png --rect 400,200,600,600` |
 | Breathing room | add `--pad 12` |
 | Click an ambiguous menu item | `node shoot.mjs click ".menu-item" --text "Mark as listened"` |
+| Show a tooltip | `node shoot.mjs hover ".x a"` |
 | Wait for render | `node shoot.mjs wait "document.querySelectorAll('.x').length>2" 15` |
 | Back up / restore | `node shoot.mjs snapshot --prefix "my-ext-" b.json` / `restore b.json` |
 
@@ -194,8 +203,10 @@ on those menus; `click` dispatches real mouse events.
 - **Blind `sleep` after navigating.** Injection is MutationObserver-driven and racy. Use
   `wait`, then `verify`.
 - **Trusting `--selector` for privacy.** It clips the composited page. Inspect the PNG.
+- **Measuring before `stock`.** Themes change layout, so a rect measured on a themed page is
+  wrong on the stock one.
 - **Leaving the viewport overridden.** Always `reset-viewport`, even on failure.
 - **Capturing before the extension reloaded.** Edit, reload, *then* capture — otherwise you
   are shooting the old build. Confirm with a marker log if unsure.
 - **Trusting the empty state.** Zeros or "Nothing here yet" means seed fixtures.
-- **Shipping shots taken under a custom theme.** They misrepresent a fresh install.
+- **Shipping shots taken with `--allow-theme`.** They misrepresent a fresh install.

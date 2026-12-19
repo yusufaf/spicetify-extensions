@@ -363,8 +363,9 @@ async function navigate(conn, path) {
   await pollUntil(conn, `(Spicetify.Platform.History.location?.pathname || '').includes(${JSON.stringify(path)})`, 10000);
 }
 
+// --allow-theme on every call: a leftover `stock` state would strip the theme under test.
 function shoot(args) {
-  const r = spawnSync(process.execPath, [SHOOT, ...args], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
+  const r = spawnSync(process.execPath, [SHOOT, ...args, '--allow-theme'], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
   return { ok: r.status === 0, out: (r.stdout + r.stderr).trim() };
 }
 

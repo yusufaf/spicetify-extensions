@@ -37,6 +37,7 @@ together.
 ```
 node shoot.mjs snapshot --prefix "enhanced-pins-" backup.json
 node shoot.mjs restore screenshots/fixtures/pins-10.json
+node shoot.mjs stock
 node shoot.mjs viewport 1440 1000
 node shoot.mjs reload                 # REQUIRED: pins are read once at boot
 node shoot.mjs wait "document.querySelectorAll('.ep-item').length >= 10" 30

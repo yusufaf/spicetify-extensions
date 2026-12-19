@@ -6,6 +6,8 @@ so capture is a checklist instead of an exploration.
 Extension file: `my-extension.js`
 Storage keys: `my-extension-data`, `my-extension-config`
 
+Run `node shoot.mjs stock` before measuring or capturing anything.
+
 ## Readiness predicate
 
 The JS expression that proves the extension has finished rendering. Waited on instead of
