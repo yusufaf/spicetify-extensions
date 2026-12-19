@@ -80,8 +80,13 @@ test("says why it can't skip", async () => {
   const last = setUp(asPlayerItems([["a", "b"]]));
   await last.click();
   assert.deepEqual(last.messages, ["This is the last album"]);
-  const queued = Array.from({ length: 60 }, (_, i) => ({ uri: `q${i}`, uid: `q${i}` }));
+  const queued = Array.from({ length: 60 }, (_, i) => ({ uri: `q${i}`, uid: `q${i}`, provider: "queue" }));
   const behind = setUp(asPlayerItems([["a"], ["b"]]), { queued });
   await behind.click();
   assert.deepEqual(behind.messages, ["Your queue is too long to skip the album"]);
+  // With Spotify's own shuffle on, any album can come last.
+  const end = setUp(asPlayerItems([["a"], ["b"]]));
+  end.player._state.nextItems = [];
+  await end.click();
+  assert.deepEqual(end.messages, ["No other album is coming up"]);
 });

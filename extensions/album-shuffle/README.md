@@ -63,6 +63,7 @@ Songs you add to the queue play first, then the album continues.
 - Songs you can't play, podcast episodes and repeated songs are left out. Songs you hid in a playlist may still play.
 - With about 50 or more songs in your own queue, **Skip album** can't reach the next album.
 - Two editions of an album, such as a deluxe version, count as two albums.
+- Local files are grouped by their album and artist tags, so a compilation can count as several albums. Files without an album tag play on their own.
 
 ## How It Works
 

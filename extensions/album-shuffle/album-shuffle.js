@@ -177,7 +177,8 @@ function asGroupByAlbum(items) {
   for (const item of items) {
     if (item.type !== 'track' || item.isPlayable === false || seen.has(item.uri)) continue;
     seen.add(item.uri);
-    const key = item.album?.uri || item.album?.name || item.uri;
+    // Local files without an album tag still have an album address, shared by all of the artist's files.
+    const key = (item.album?.name && item.album.uri) || item.uri;
     if (!albums.has(key)) albums.set(key, []);
     albums.get(key).push(item);
   }
@@ -357,6 +358,7 @@ async function asWaitFor(condition, timeout) {
 async function asStart(readAlbums) {
   if (asBusy) return;
   asBusy = true;
+  asLastError = null;
   Spicetify.showNotification('Shuffling albums…');
   try {
     const albums = asShuffled(await readAlbums());
@@ -369,7 +371,6 @@ async function asStart(readAlbums) {
     await player.play({ uri, pages: [{ items: asPlayerItems(albums) }] }, { featureIdentifier: EXT.slug }, { shuffle: false });
     // Spotify doesn't report a list it refuses to play.
     if (!(await asWaitFor(() => player._state?.context?.uri === uri, AS_START_TIMEOUT_MS))) throw new Error('Spotify did not start playing');
-    asLastError = null;
     Spicetify.showNotification(`Playing ${asCount(albums.length, 'album')} in random order`);
   } catch (err) {
     asLastError = String(err?.message ?? err);
@@ -396,7 +397,9 @@ async function asSkipAlbum() {
       await asWaitFor(() => left() || (target = asSkipTarget(player._state)), AS_UPCOMING_TIMEOUT_MS);
       if (left()) return;
       if (!target?.song) {
-        Spicetify.showNotification(target ? 'This is the last album' : 'Your queue is too long to skip the album');
+        // Queued songs come first, so they hide the shuffle's songs only when they reach the end.
+        const queueIsFull = player._state.nextItems.at(-1)?.provider === 'queue';
+        Spicetify.showNotification(target ? 'This is the last album' : queueIsFull ? 'Your queue is too long to skip the album' : 'No other album is coming up');
         return;
       }
       const { uri, uid } = target.song;

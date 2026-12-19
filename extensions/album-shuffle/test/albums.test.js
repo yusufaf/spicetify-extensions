@@ -60,6 +60,11 @@ test("keeps playlist order for songs without track numbers, and songs without an
   assert.deepEqual(ids(asGroupByAlbum([song("a", "", 1, { album: null }), song("b", "", 1, { album: null })])), ["a", "b"]);
 });
 
+test("keeps local files without an album tag apart", () => {
+  const untagged = { album: { uri: "spotify:local:Artist:", name: "" } };
+  assert.deepEqual(ids(asGroupByAlbum([song("a", "", 0, untagged), song("b", "", 0, untagged)])), ["a", "b"]);
+});
+
 test("marks each song's album and the last album in its uid", () => {
   const items = asPlayerItems([["u:a", "u:b"], ["u:c"]]);
   const first = { album: 0, isLast: false };

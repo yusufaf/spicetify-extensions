@@ -40,6 +40,7 @@ The second approach was found while starting the build. Spotify's own pages play
 - Next, Previous and songs the user queued work as in any list.
 - `skipTo` only reaches the upcoming songs in the player's state, usually 50. After a jump there are briefly fewer. The user's queue counts towards them.
 - Starting a shuffle of a playlist doesn't change when that playlist was last played.
+- Local files play in the list like other songs. Their album's address is made from the artist and album tags, so files without an album tag share one per artist. Those play on their own.
 - While queued songs play, `previousItems` keeps the last song of the list.
 - Songs hidden in a playlist probably play, because Spotify stores them under the playlist's address. Not tested, since it changes the account.
-- Not tested: playing on another device, what is left of the list after Spotify restarts, and playlists with local files.
+- Not tested: playing on another device, and what is left of the list after Spotify restarts.
