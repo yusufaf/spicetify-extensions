@@ -40,7 +40,7 @@ Pick the track with care:
 ## Verification
 
 ```
-node shoot.mjs verify "#rym-container" --min 1 --within "[data-npv-root]" --text "View Album on RYM"
+node shoot.mjs verify "#rym-container" --min 1 --within "#Desktop_PanelContainer_Id" --text "View Album on RYM"
 ```
 
 ## Shot list

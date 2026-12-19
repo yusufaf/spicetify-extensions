@@ -44,8 +44,14 @@ const SELECTOR_NPV_VIEWPORT = `${SELECTOR_NPV_ROOT} [data-overlayscrollbars-view
 /** Legacy selector for the album art/info grid (Spotify < 1.3.3, relies on a Spicetify css-map class) */
 const SELECTOR_RIGHT_SIDEBAR_CONTENT = '.main-nowPlayingView-nowPlayingGrid';
 
-/** Legacy alternative selector for right sidebar */
+/** Now Playing panel content on Spotify clients without SELECTOR_NPV_ROOT (seen on 1.3.6). It has no `<section>`s. */
 const SELECTOR_RIGHT_SIDEBAR_ALT = '[data-testid="NPV_Panel_OpenDiv"]';
+
+/** The cover art (or its video) at the top of SELECTOR_RIGHT_SIDEBAR_ALT */
+const SELECTOR_NPV_COVER = '[data-testid="track-visual-enhancement"]';
+
+/** Matches while a Now Playing panel is open, whichever structure it has */
+const SELECTOR_NPV_OPEN = `${SELECTOR_NPV_ROOT}, ${SELECTOR_RIGHT_SIDEBAR_ALT}`;
 
 /** LocalStorage key for extension configuration */
 const CONFIG_KEY = 'rym-extension-config';
@@ -791,12 +797,28 @@ function findPanelLayout() {
   }
 
   const alt = document.querySelector(SELECTOR_RIGHT_SIDEBAR_ALT);
-  return alt ? { top: alt, info: null } : null;
+  if (!alt) return null;
+  // The panel's blocks are its direct children, with the cover and the title row
+  // together in one. Not simply the first child: in the 'top' position that is our card.
+  const cover = alt.querySelector(SELECTOR_NPV_COVER);
+  const info = cover ? [...alt.children].find((block) => block.contains(cover)) : null;
+  return { top: alt, info: info || null };
 }
+
+/**
+ * What the card was last placed against. See insertRYMContainer.
+ * @type {{container: HTMLElement, anchor: HTMLElement, position: string}|null}
+ */
+let lastPlacement = null;
 
 /**
  * Inserts (or moves) the RYM container to the specified position. A no-op when it
  * is already there, so it is safe to call repeatedly.
+ *
+ * "There" doesn't mean directly next to its anchor: another extension may want the same
+ * spot (Spicy Lyrics' lyrics card does), and if both insisted they would move each other
+ * out of the way for as long as the panel is open. Once placed, the card only moves again
+ * when its anchor is replaced or ends up below it.
  * @param {HTMLElement} container - The RYM container element
  * @param {string} position - Position setting
  * @returns {boolean} Success status
@@ -805,13 +827,22 @@ function insertRYMContainer(container, position) {
   const layout = findPanelLayout();
   if (!layout) return false;
 
-  if (position === 'top') {
-    if (layout.top.firstElementChild !== container) layout.top.prepend(container);
-  } else if (layout.info) {
-    if (layout.info.nextElementSibling !== container) layout.info.after(container);
-  } else if (container.parentElement !== layout.top) {
-    layout.top.append(container);
-  }
+  const { top, info } = layout;
+  const below = position !== 'top' && info;
+  const anchor = below ? info : top;
+  const parent = below ? info.parentElement : top;
+  const placed = lastPlacement
+    && lastPlacement.container === container
+    && lastPlacement.anchor === anchor
+    && lastPlacement.position === position
+    && container.parentElement === parent
+    && (!below || !!(info.compareDocumentPosition(container) & Node.DOCUMENT_POSITION_FOLLOWING));
+  if (placed) return true;
+
+  if (position === 'top') top.prepend(container);
+  else if (info) info.after(container);
+  else top.append(container);
+  lastPlacement = { container, anchor, position };
 
   return true;
 }
@@ -977,7 +1008,7 @@ function injectRYMLinks(artist, album) {
   // card once it renders. An open panel the card never lands in means
   // Spotify changed its DOM.
   setTimeout(() => {
-    if (rymCard === container && !container.isConnected && document.querySelector(SELECTOR_NPV_ROOT)) {
+    if (rymCard === container && !container.isConnected && document.querySelector(SELECTOR_NPV_OPEN)) {
       console.warn('RYM Extension: Could not find content container');
     }
   }, 3000);
@@ -1134,6 +1165,7 @@ function removeRYMUI() {
   if (rymCard) {
     rymCard.remove();
     rymCard = null;
+    lastPlacement = null;
   }
 }
 
@@ -1796,8 +1828,11 @@ function initializeExtension() {
 function registerHealthHook() {
   (window.__spicetifyHealth ??= {})['rym-integration'] = () => {
     const errors = lastApiError ? [lastApiError] : [];
-    if (rymCard && !rymCard.isConnected && document.querySelector(SELECTOR_NPV_ROOT)) {
+    if (rymCard && !rymCard.isConnected && document.querySelector(SELECTOR_NPV_OPEN)) {
       errors.push('Could not find content container');
+    }
+    if (rymCard && rymCard.isConnected && loadConfig().position !== 'top' && !findPanelLayout()?.info) {
+      errors.push('Could not find the title row, so the card is at the end of the panel');
     }
     return {
       ready: true,
