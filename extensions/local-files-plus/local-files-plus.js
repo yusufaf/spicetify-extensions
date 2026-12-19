@@ -186,25 +186,17 @@
 
   const LOCAL_FILES_PATH = "/collection/local-files";
 
-  const SEL_ROOT_MAIN_VIEW = ".Root__main-view";
-  const SEL_TRACKLIST = ".main-trackList-trackList";
-  const SEL_TRACKLIST_HEADER_ROW = ".main-trackList-trackListHeaderRow";
-  const SEL_TRACKLIST_ROW = ".main-trackList-trackListRow";
-  const SEL_ROW_TITLE = '.main-trackList-rowMainContentTitle, [data-testid="tracklist-row-title"], [data-testid="internal-track-link"]';
-  const SEL_ROW_DURATION = '.main-trackList-duration, .main-trackList-rowDuration, [data-testid="tracklist-duration"]';
-  const SEL_ROW_SECTION_END = ".main-trackList-rowSectionEnd";
+  // Since Spotify 1.3.x the tracklist has no stable class names, so it is found by ARIA role.
+  // The `.main-*` selectors only match older clients.
+  const SEL_MAIN_VIEW = "#main-view, .Root__main-view";
+  const SEL_TRACKLIST = '#main-view [role="grid"][aria-rowcount], .main-trackList-trackList';
+  const SEL_TRACKLIST_HEADER_ROW = '[role="row"][aria-rowindex="1"], .main-trackList-trackListHeaderRow';
+  const SEL_TRACKLIST_ROW = '[role="row"][aria-rowindex]:not([aria-rowindex="1"]), .main-trackList-trackListRow';
+  const SEL_NATIVE_CELL = '[role="gridcell"]:not([data-lfp-col])';
+  const SEL_NATIVE_HEADER_CELL = '[role="columnheader"]:not([data-lfp-col])';
   const SEL_COLUMN_PICKER_BTN = 'button[aria-label="Change visible columns"], button[aria-label*="visible columns" i]';
-  const SEL_ROOTLIST_WRAPPER = ".main-rootlist-wrapper";
 
-  /**
-   * `.main-rootlist-wrapper` is not unique to the tracklist — the left sidebar's
-   * library list uses the same class, so a bare `document.querySelector` can
-   * grab the wrong one. Scope the search to inside the tracklist container.
-   */
-  function findTracklistRootlistWrapper() {
-    const tracklist = document.querySelector(SEL_TRACKLIST);
-    return tracklist ? tracklist.querySelector(SEL_ROOTLIST_WRAPPER) : null;
-  }
+  const DURATION_RE = /^\d+(:\d{2})+$/;
 
   const ROW_HEIGHT_PX = 56;
 
@@ -879,6 +871,76 @@
     return matched;
   }
 
+  /**
+   * Keys matched tracks by what their row shows: "title|duration", and "title|" for when the
+   * Duration column is hidden. The second only exists for titles a single track has, since
+   * otherwise a row could show another file's values.
+   * @param {any[]} tracks
+   * @param {Map<string, FileRecord>} matches keyed by track.uri
+   * @returns {Map<string, {rec: FileRecord, track: any}[]>}
+   */
+  function buildRowLookup(tracks, matches) {
+    const titleCounts = new Map();
+    for (const { name } of tracks) titleCounts.set(name, (titleCounts.get(name) || 0) + 1);
+    const lookup = new Map();
+    for (const track of tracks) {
+      const rec = matches.get(track.uri);
+      if (!rec) continue;
+      const key = track.name + "|" + formatDurationMs(track.duration.milliseconds);
+      if (!lookup.has(key)) lookup.set(key, []);
+      lookup.get(key).push({ rec, track });
+      if (titleCounts.get(track.name) === 1) lookup.set(track.name + "|", [{ rec, track }]);
+    }
+    return lookup;
+  }
+
+  //#endregion
+
+  //#region Column layout helpers (pure)
+
+  // The grid's own template, for clients that keep it in a stylesheet instead of inline.
+  const FALLBACK_TEMPLATE =
+    "[index] var(--index-column-width, 16px) [first] minmax(var(--first-min-width), var(--first-max-width, 4fr)) " +
+    "[var1] minmax(var(--var1-min-width), var(--var1-max-width, 2fr)) [last] minmax(var(--last-min-width), var(--last-max-width, 1fr))";
+
+  /** The CSS grid line an extra column's cells are placed on. */
+  function columnLine(id) {
+    return `lfp-${id}`;
+  }
+
+  /**
+   * Inserts the extra columns right before Spotify's [last] (duration) column.
+   * Returns null when the template has no [last] line to anchor on.
+   * @param {string} template Spotify's own --grid-template-columns value
+   * @param {{id: string, width: string}[]} cols
+   */
+  function withExtraColumns(template, cols) {
+    if (!template || !template.includes("[last]")) return null;
+    if (cols.length === 0) return template;
+    const extra = cols.map((c) => `[${columnLine(c.id)}] ${c.width}`).join(" ");
+    return template.replace("[last]", `${extra} [last]`);
+  }
+
+  /** Column line names in order, e.g. ["index", "first", "var1", "lfp-quality", "last"]. */
+  function templateLines(template) {
+    return [...template.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
+  }
+
+  /**
+   * @param {{scrolled: number, viewHeight: number, total: number, rowHeight: number, buffer: number}} v
+   *   `scrolled` is how far the list's top is above the viewport's (negative when below it)
+   * @returns {[number, number]} first row to render, and the one after the last
+   */
+  function visibleRowRange({ scrolled, viewHeight, total, rowHeight, buffer }) {
+    const clamp = (n) => Math.min(total, Math.max(0, n));
+    return [clamp(Math.floor(scrolled / rowHeight) - buffer), clamp(Math.ceil((scrolled + viewHeight) / rowHeight) + buffer)];
+  }
+
+  /** Identifies what the custom list shows, so a render pass that would change nothing can stop. */
+  function customListKey({ filterText, sortColId, sortDir, lines, first, last, dataVersion }) {
+    return JSON.stringify([filterText, sortColId, sortDir, lines, first, last, dataVersion]);
+  }
+
   //#endregion
 
   //#region Node/browser dual-environment export (parsers are pure — testable under `node`)
@@ -911,6 +973,12 @@
       readUint16BE,
       readFourCC,
       readSyncSafeUint32,
+      buildRowLookup,
+      columnLine,
+      withExtraColumns,
+      templateLines,
+      visibleRowRange,
+      customListKey,
     };
   }
 
@@ -1230,12 +1298,16 @@
   /** @type {any[]} raw LocalFilesAPI.getTracks() result, cached for the custom sort/filter list */
   let cachedTracks = [];
 
+  /** Bumped whenever the tracks or their matches change, so the custom list knows to re-render. */
+  let dataVersion = 0;
+
   async function refreshMatchIndex() {
     if (fileIndex.size === 0) { trackMatchIndex = new Map(); return trackMatchIndex; }
     try {
       const tracks = await Spicetify.Platform.LocalFilesAPI.getTracks();
       cachedTracks = tracks;
       trackMatchIndex = matchTracksToFiles(tracks, fileIndex);
+      dataVersion++;
     } catch (e) {
       console.warn(LOG_PREFIX, "Failed to fetch local tracks for matching.", e);
     }
@@ -1263,15 +1335,8 @@
     try {
       const tracks = await Spicetify.Platform.LocalFilesAPI.getTracks();
       cachedTracks = tracks;
-      const next = new Map();
-      for (const track of tracks) {
-        const rec = trackMatchIndex.get(track.uri);
-        if (!rec) continue;
-        const key = track.name + "|" + formatDurationMs(track.duration.milliseconds);
-        if (!next.has(key)) next.set(key, []);
-        next.get(key).push({ rec, track });
-      }
-      rowLookupBuckets = next;
+      dataVersion++;
+      rowLookupBuckets = buildRowLookup(tracks, trackMatchIndex);
     } catch (e) {
       console.warn(LOG_PREFIX, "Failed to rebuild row lookup.", e);
     } finally {
@@ -1279,7 +1344,6 @@
     }
   }
 
-  /** @param {Element} row @returns {{rec: FileRecord, track: any}|null} */
   /**
    * Reads only direct text-node children of `el`, skipping element children.
    * Used for the title cell specifically so our own `.lfp-missing-marker` span
@@ -1297,12 +1361,27 @@
     return text;
   }
 
+  /** The row's title element: the first one in the title cell with text of its own. */
+  function findRowTitle(row) {
+    const cell = row.querySelector('[role="gridcell"][aria-colindex="2"]');
+    return cell ? [...cell.querySelectorAll("div")].find((el) => directTextContent(el).trim()) || null : null;
+  }
+
+  /** The row's duration text, or "" when the Duration column is hidden. */
+  function readRowDuration(row) {
+    const cells = row.querySelectorAll(SEL_NATIVE_CELL);
+    const last = cells[cells.length - 1];
+    if (!last) return "";
+    const texts = [...last.querySelectorAll("div, span")].map((el) => directTextContent(el).trim());
+    return texts.find((t) => DURATION_RE.test(t)) || "";
+  }
+
+  /** @param {Element} row @returns {{rec: FileRecord, track: any}|null} */
   function lookupRowRecord(row) {
-    const titleEl = row.querySelector(SEL_ROW_TITLE);
-    const durationEl = row.querySelector(SEL_ROW_DURATION);
-    if (!titleEl || !durationEl) return null;
+    const titleEl = findRowTitle(row);
+    if (!titleEl) return null;
     const title = directTextContent(titleEl).trim();
-    const duration = durationEl.textContent.trim();
+    const duration = readRowDuration(row);
     const key = title + "|" + duration;
     const bucket = rowLookupBuckets.get(key);
     if (!bucket || !bucket.length) return null;
@@ -1342,24 +1421,50 @@
     document.head.appendChild(el);
   }
 
+  function findTracklist() {
+    return document.querySelector(SEL_TRACKLIST);
+  }
+
+  /** Spotify's own column template, which follows its resizing and its Album toggle. */
+  function nativeTemplate(tracklist) {
+    return (tracklist && tracklist.style.getPropertyValue("--grid-template-columns")) || FALLBACK_TEMPLATE;
+  }
+
   function updateGridStyle() {
-    const cols = activeColumns();
     ensureStyleEl();
-    if (cols.length === 0) {
-      styleEl.textContent = "";
-      return;
-    }
-    const varNames = cols.map((c, i) => `[lfp${i}] ${c.width}`).join(" ");
-    styleEl.textContent = `
-      ${SEL_TRACKLIST}.lfp-active {
-        --grid-template-columns: [index] var(--index-column-width, 16px) [first] minmax(var(--first-min-width), var(--first-max-width, 3fr)) [var1] minmax(var(--var1-min-width), var(--var1-max-width, 1.4fr)) ${varNames} [last] minmax(var(--last-min-width), var(--last-max-width, 0.8fr)) !important;
-      }
-      .lfp-cell { display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--spice-subtext, #a7a7a7); font-size: 0.875rem; }
-      .lfp-cell--right { justify-content: flex-end; }
-      .lfp-cell--header { color: var(--spice-text, #fff); font-weight: 700; }
+    const cols = activeColumns();
+    const template = cols.length ? withExtraColumns(nativeTemplate(findTracklist()), cols) : null;
+    // Spotify writes its template inline on the grid; an !important rule wins over it
+    // without touching an attribute React owns.
+    const css = `
+      ${template ? `.lfp-active { --grid-template-columns: ${template} !important; }` : ""}
+      /* Keeps Duration in place in rows that just scrolled in and don't have our cells yet. */
+      .lfp-active [role="gridcell"]:last-child { grid-area: 1 / last; }
+      .lfp-cell { align-self: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--spice-subtext, #a7a7a7); font-size: 0.875rem; }
+      .lfp-cell--right { text-align: right; }
+      .lfp-cell--header { cursor: pointer; }
+      .lfp-cell--header:hover { color: var(--spice-text, #fff); }
+      ${cols.map((c) => `[data-lfp-col="${c.id}"] { grid-area: 1 / ${columnLine(c.id)}; }`).join("\n      ")}
+      .lfp-custom-row { display: grid; grid-template-columns: var(--grid-template-columns); column-gap: 16px; align-items: center; padding: 0 16px; border-radius: 4px; cursor: pointer; }
+      .lfp-custom-row:hover { background: var(--spice-highlight, #1a1a1a); }
       .lfp-missing-marker { color: var(--spice-notification-error, #f15e6c); margin-left: 4px; font-size: 0.75em; vertical-align: middle; }
-      .lfp-quality-flac { color: var(--spice-button-active, #1ed760); }
+      .lfp-cell.lfp-quality-flac { color: var(--spice-button-active, #1ed760); }
     `;
+    if (styleEl.textContent !== css) styleEl.textContent = css;
+  }
+
+  let observedTracklist = null;
+  // Resizing a column only rewrites the grid's inline style, which the page observer doesn't
+  // watch, and would leave our copy of the template out of date.
+  /** @type {MutationObserver|null} */
+  let gridStyleObserver = null;
+
+  function watchGridStyle(tracklist) {
+    if (tracklist === observedTracklist) return;
+    gridStyleObserver ??= new MutationObserver(scheduleInject);
+    gridStyleObserver.disconnect();
+    observedTracklist = tracklist;
+    if (tracklist) gridStyleObserver.observe(tracklist, { attributes: true, attributeFilter: ["style"] });
   }
 
   //#endregion
@@ -1371,31 +1476,42 @@
     return path === LOCAL_FILES_PATH;
   }
 
+  /** Cells sit inside a presentation wrapper in rows, but directly in the header row. */
+  function lastNativeCell(row, selector) {
+    const cells = row.querySelectorAll(selector);
+    return cells[cells.length - 1] || null;
+  }
+
+  /**
+   * Whether the row already holds exactly our columns, right before `endCell`. When Album is
+   * switched back on, React inserts it after our cells; the grid still draws it in place, but
+   * screen readers follow the DOM order.
+   */
+  function hasColumns(row, cols, endCell) {
+    const cells = [...row.querySelectorAll("[data-lfp-col]")];
+    if (cells.map((el) => el.dataset.lfpCol).join(",") !== cols.map((c) => c.id).join(",")) return false;
+    return cells.length === 0 || cells[cells.length - 1].nextElementSibling === endCell;
+  }
+
   function injectHeader() {
-    const tracklist = document.querySelector(SEL_TRACKLIST);
-    const headerRow = document.querySelector(SEL_TRACKLIST_HEADER_ROW);
-    if (!tracklist || !headerRow) return;
+    const tracklist = findTracklist();
+    const headerRow = tracklist && tracklist.querySelector(SEL_TRACKLIST_HEADER_ROW);
+    if (!headerRow) return;
 
     tracklist.classList.toggle("lfp-active", activeColumns().length > 0);
 
-    const endCell = headerRow.querySelector(SEL_ROW_SECTION_END);
+    const endCell = lastNativeCell(headerRow, SEL_NATIVE_HEADER_CELL);
     if (!endCell) return;
 
     const cols = activeColumns();
-    const currentIds = [...headerRow.querySelectorAll("[data-lfp-col]")].map((el) => el.dataset.lfpCol);
-    const wantedIds = cols.map((c) => c.id);
-    if (currentIds.join(",") === wantedIds.join(",")) {
-      renumberColindex(headerRow);
-      return;
-    }
+    if (hasColumns(headerRow, cols, endCell)) return;
     headerRow.querySelectorAll("[data-lfp-col]").forEach((el) => el.remove());
     for (const col of cols) {
       const cell = document.createElement("div");
-      cell.className = "main-trackList-rowSectionVariable lfp-cell lfp-cell--header" + (col.align === "right" ? " lfp-cell--right" : "");
+      cell.className = "lfp-cell lfp-cell--header" + (col.align === "right" ? " lfp-cell--right" : "");
       cell.setAttribute("role", "columnheader");
       cell.dataset.lfpCol = col.id;
       cell.textContent = col.label;
-      cell.style.cursor = "pointer";
       cell.addEventListener("click", () => {
         if (customSortColId === col.id) {
           customSortDir = customSortDir === "asc" ? "desc" : "asc";
@@ -1405,58 +1521,55 @@
         }
         updateSortIndicators();
         renderCustomList();
+        scrollToListTop();
       });
       endCell.parentElement.insertBefore(cell, endCell);
     }
-    renumberColindex(headerRow);
   }
 
-  function renumberColindex(row) {
-    const cells = [...row.children];
-    cells.forEach((cell, i) => cell.setAttribute("aria-colindex", String(i + 1)));
-    row.parentElement && row.parentElement.setAttribute && null; // no-op guard
-    const tracklist = document.querySelector(SEL_TRACKLIST);
-    if (tracklist) tracklist.setAttribute("aria-colcount", String(cells.length));
+  function createColumnCell(col) {
+    const cell = document.createElement("div");
+    cell.className = "lfp-cell" + (col.align === "right" ? " lfp-cell--right" : "");
+    cell.dataset.lfpCol = col.id;
+    return cell;
+  }
+
+  function fillColumnCell(cell, col, rec) {
+    cell.classList.toggle("lfp-quality-flac", col.id === "quality" && !!rec && rec.quality.lossless);
+    const text = col.get(rec);
+    // Assigning textContent replaces the cell's child text node even when the
+    // string is unchanged, which re-fires our own MutationObserver and would
+    // otherwise loop forever (visible as row content flickering every ~120ms).
+    if (cell.textContent !== text) cell.textContent = text;
   }
 
   function injectRow(row) {
     const cols = activeColumns();
-    const endCell = row.querySelector(SEL_ROW_SECTION_END);
+    const endCell = lastNativeCell(row, SEL_NATIVE_CELL);
     if (!endCell) return;
 
-    const currentIds = [...row.querySelectorAll("[data-lfp-col]")].map((el) => el.dataset.lfpCol);
-    const wantedIds = cols.map((c) => c.id);
     const match = lookupRowRecord(row);
     const rec = match ? match.rec : null;
 
-    if (currentIds.join(",") !== wantedIds.join(",")) {
+    if (!hasColumns(row, cols, endCell)) {
       row.querySelectorAll("[data-lfp-col]").forEach((el) => el.remove());
       for (const col of cols) {
-        const cell = document.createElement("div");
-        cell.className = "main-trackList-rowSectionVariable lfp-cell" + (col.align === "right" ? " lfp-cell--right" : "");
+        const cell = createColumnCell(col);
         cell.setAttribute("role", "gridcell");
-        cell.dataset.lfpCol = col.id;
         endCell.parentElement.insertBefore(cell, endCell);
       }
     }
 
     for (const col of cols) {
       const cell = row.querySelector(`[data-lfp-col="${col.id}"]`);
-      if (!cell) continue;
-      const text = col.get(rec);
-      if (col.id === "quality" && rec && rec.quality.lossless) cell.classList.add("lfp-quality-flac");
-      // Assigning textContent replaces the cell's child text node even when the
-      // string is unchanged, which re-fires our own MutationObserver and would
-      // otherwise loop forever (visible as row content flickering every ~120ms).
-      if (cell.textContent !== text) cell.textContent = text;
+      if (cell) fillColumnCell(cell, col, rec);
     }
 
-    renumberColindex(row);
     applyMissingMarker(row, match);
   }
 
   function applyMissingMarker(row, match) {
-    const titleEl = row.querySelector(SEL_ROW_TITLE);
+    const titleEl = findRowTitle(row);
     if (!titleEl) return;
     const existing = titleEl.querySelector(".lfp-missing-marker");
     const missing = match && (!match.track.album || !match.track.album.name || !match.rec.tags.artist || !match.rec.tags.trackNo);
@@ -1476,33 +1589,49 @@
   //#region Observer / sweep (mirrors album-length's setupObserver -> scheduleInject -> injectAll)
 
   let injectScheduled = null;
+  /** Whether anything of ours may be on the page, so other pages don't pay for the cleanup. */
+  let injected = false;
 
   function scheduleInject() {
-    if (injectScheduled) clearTimeout(injectScheduled);
-    injectScheduled = setTimeout(injectAll, 120);
+    // Not restarted by later changes: scrolling mutates the page constantly, and would keep
+    // pushing the pass back until it stopped.
+    if (injectScheduled) return;
+    injectScheduled = setTimeout(() => {
+      injectScheduled = null;
+      injectAll();
+    }, 120);
   }
 
   function injectAll() {
     if (!isLocalFilesPage()) {
-      const tracklist = document.querySelector(SEL_TRACKLIST);
-      if (tracklist) tracklist.classList.remove("lfp-active");
-      if (customListEl) customListEl.style.display = "none";
-      const wrapper = findTracklistRootlistWrapper();
-      if (wrapper) wrapper.style.display = "";
+      if (injected) removeInjected();
+      injected = false;
       return;
     }
+    injected = true;
     tryAugmentNativeColumnPicker(); // idempotent; the picker button is page-specific and may not exist yet at boot
     ensureFilterInput();
+    watchGridStyle(findTracklist());
+    updateGridStyle();
     injectHeader();
     updateSortIndicators();
     renderCustomList(); // shows/hides the native list vs. our own, depending on isCustomViewActive()
     if (!isCustomViewActive() && activeColumns().length > 0) {
-      document.querySelectorAll(SEL_TRACKLIST_ROW).forEach(injectRow);
+      const tracklist = findTracklist();
+      if (tracklist) tracklist.querySelectorAll(SEL_TRACKLIST_ROW).forEach(injectRow);
     }
   }
 
+  /** Spotify can reuse the page's elements for the next one, so leave nothing of ours in them. */
+  function removeInjected() {
+    watchGridStyle(null);
+    showNativeList();
+    document.querySelectorAll(".lfp-active").forEach((el) => el.classList.remove("lfp-active"));
+    document.querySelectorAll("[data-lfp-col], .lfp-missing-marker, #lfp-filter-bar, #lfp-custom-list").forEach((el) => el.remove());
+  }
+
   function setupObserver() {
-    const target = document.querySelector(SEL_ROOT_MAIN_VIEW) || document.body;
+    const target = document.querySelector(SEL_MAIN_VIEW) || document.body;
     const observer = new MutationObserver(scheduleInject);
     observer.observe(target, { childList: true, subtree: true });
     if (Spicetify.Platform && Spicetify.Platform.History) {
@@ -1558,7 +1687,7 @@
 
   //#region Custom sort + filter (Spotify owns row order/virtualization for its
   // own list, so a custom sort or an active filter takes over rendering with a
-  // small self-owned windowed list, reusing native row classes for visual parity.
+  // small self-owned windowed list, laid out on the native list's own column template.
   // The default state — no filter, no custom sort — leaves Spotify's own list in
   // place untouched.)
 
@@ -1657,96 +1786,163 @@
     return rows;
   }
 
-  function ensureCustomListEl() {
+  /** The part of the grid that holds Spotify's rows: its other child holds the header. */
+  function findNativeList() {
+    const tracklist = findTracklist();
+    const headerRow = tracklist && tracklist.querySelector(SEL_TRACKLIST_HEADER_ROW);
+    if (!headerRow) return null;
+    return [...tracklist.children].find((el) => el !== customListEl && !el.contains(headerRow)) || null;
+  }
+
+  /** @type {HTMLElement|null} */
+  let hiddenNativeList = null;
+
+  function showNativeList() {
+    if (hiddenNativeList) hiddenNativeList.style.display = "";
+    hiddenNativeList = null;
+  }
+
+  function hideNativeList(nativeList) {
+    if (hiddenNativeList !== nativeList) showNativeList();
+    hiddenNativeList = nativeList;
+    nativeList.style.display = "none";
+  }
+
+  function ensureCustomListEl(nativeList) {
     if (customListEl && document.contains(customListEl)) return customListEl;
-    const wrapper = findTracklistRootlistWrapper();
-    if (!wrapper || !wrapper.parentElement) return null;
     customListEl = document.createElement("div");
     customListEl.id = "lfp-custom-list";
     customListEl.style.cssText = "position:relative;";
-    wrapper.parentElement.insertBefore(customListEl, wrapper);
-    customScrollEl = wrapper.closest("[data-overlayscrollbars-viewport]") || wrapper.parentElement;
-    customScrollEl.addEventListener("scroll", () => renderCustomList(), { passive: true });
+    nativeList.parentElement.insertBefore(customListEl, nativeList);
+    customListRenderedKey = "";
+    const scrollEl = nativeList.closest("[data-overlayscrollbars-viewport]") || nativeList.parentElement;
+    if (scrollEl !== customScrollEl) {
+      if (customScrollEl) customScrollEl.removeEventListener("scroll", renderCustomList);
+      customScrollEl = scrollEl;
+      customScrollEl.addEventListener("scroll", renderCustomList, { passive: true });
+    }
     return customListEl;
   }
 
-  function renderCustomRow(entry, index) {
-    const { track, rec } = entry;
-    const row = document.createElement("div");
-    row.className = "main-trackList-trackListRow main-trackList-trackListRowGrid lfp-custom-row";
-    row.style.cssText = `position:absolute; top:${index * ROW_HEIGHT_PX}px; left:0; right:0; height:${ROW_HEIGHT_PX}px; cursor:pointer;`;
-    row.addEventListener("click", () => {
-      try { Spicetify.Player.playUri(track.uri); } catch (e) { console.warn(LOG_PREFIX, "Playback failed.", e); }
-    });
+  /** After a new sort, bring the first rows back out from under the sticky header. */
+  function scrollToListTop() {
+    const tracklist = findTracklist();
+    const headerRow = tracklist && tracklist.querySelector(SEL_TRACKLIST_HEADER_ROW);
+    if (!isCustomViewActive() || !customListEl || !customScrollEl || !headerRow) return;
+    const hidden = headerRow.getBoundingClientRect().bottom - customListEl.getBoundingClientRect().top;
+    if (hidden > 0) customScrollEl.scrollTop -= hidden;
+  }
 
-    const indexCell = document.createElement("div");
-    indexCell.className = "main-trackList-rowSectionIndex lfp-cell";
-    indexCell.textContent = String(index + 1);
-    row.appendChild(indexCell);
-
-    const titleCell = document.createElement("div");
-    titleCell.className = "main-trackList-rowSectionStart lfp-cell";
-    titleCell.style.cssText = "flex-direction:column; align-items:flex-start; justify-content:center; overflow:hidden;";
+  function createTitleCell(track, rec) {
+    const cell = document.createElement("div");
+    cell.className = "lfp-cell";
     const titleLine = document.createElement("div");
-    titleLine.style.cssText = "color:var(--spice-text,#fff); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%;";
+    titleLine.style.cssText = "color:var(--spice-text,#fff); overflow:hidden; text-overflow:ellipsis;";
     titleLine.textContent = track.name;
     const artistLine = document.createElement("div");
-    artistLine.style.cssText = "font-size:0.8em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%;";
+    artistLine.style.cssText = "overflow:hidden; text-overflow:ellipsis;";
     artistLine.textContent = (rec && rec.tags.artist) || (track.artists && track.artists[0] && track.artists[0].name) || "";
-    titleCell.appendChild(titleLine);
-    titleCell.appendChild(artistLine);
-    row.appendChild(titleCell);
+    cell.append(titleLine, artistLine);
+    return cell;
+  }
 
-    for (const col of activeColumns()) {
-      const cell = document.createElement("div");
-      cell.className = "main-trackList-rowSectionVariable lfp-cell" + (col.align === "right" ? " lfp-cell--right" : "");
-      cell.textContent = col.get(rec);
-      row.appendChild(cell);
+  function createTextCell(text, right) {
+    const cell = document.createElement("div");
+    cell.className = "lfp-cell" + (right ? " lfp-cell--right" : "");
+    cell.textContent = text;
+    return cell;
+  }
+
+  /**
+   * Spotify rejects a local file's URI on its own ("Command failed with code '1'"), so play it
+   * from within the Local Files context. Skip by URI only: the uid LocalFilesAPI gives isn't
+   * the context's, and sending it starts a different track.
+   */
+  async function playTrack(track) {
+    try {
+      await Spicetify.Player.playUri("spotify:local-files", {}, { skipTo: { uri: track.uri } });
+    } catch (e) {
+      console.warn(LOG_PREFIX, "Playback failed.", e);
     }
+  }
 
-    const durationCell = document.createElement("div");
-    durationCell.className = "main-trackList-rowSectionEnd lfp-cell lfp-cell--right";
-    durationCell.textContent = formatDurationMs(track.duration.milliseconds);
-    row.appendChild(durationCell);
+  /**
+   * One cell per line of the grid's template, in its order, so a row can't get out of step
+   * with the header above it.
+   * @param {string[]} lines
+   */
+  function renderCustomRow(entry, index, lines, showDuration) {
+    const { track, rec } = entry;
+    const row = document.createElement("div");
+    row.className = "lfp-custom-row";
+    row.style.cssText = `position:absolute; top:${index * ROW_HEIGHT_PX}px; left:0; right:0; height:${ROW_HEIGHT_PX}px;`;
+    row.addEventListener("click", () => playTrack(track));
 
+    for (const line of lines) {
+      const col = activeColumns().find((c) => columnLine(c.id) === line);
+      if (col) {
+        const cell = createColumnCell(col);
+        fillColumnCell(cell, col, rec);
+        row.appendChild(cell);
+      } else if (line === "index") row.appendChild(createTextCell(String(index + 1)));
+      else if (line === "first") row.appendChild(createTitleCell(track, rec));
+      else if (line === "var1") row.appendChild(createTextCell((track.album && track.album.name) || ""));
+      else if (line === "last") row.appendChild(createTextCell(showDuration ? formatDurationMs(track.duration.milliseconds) : "", true));
+      else row.appendChild(createTextCell(""));
+    }
     return row;
   }
 
+  let customListRenderedKey = "";
+  /** @type {{key: string, rows: {track: any, rec: FileRecord|null}[]}} */
+  let customRows = { key: "", rows: [] };
+
   function renderCustomList() {
-    const wrapper = findTracklistRootlistWrapper();
-    if (!wrapper) return;
-    const active = isCustomViewActive();
-    wrapper.style.display = active ? "none" : "";
-    if (!active) {
-      if (customListEl) customListEl.style.display = "none";
+    const nativeList = findNativeList();
+    if (!nativeList) return;
+    if (!isCustomViewActive()) {
+      showNativeList();
+      if (customListEl) customListEl.remove();
+      customListEl = null;
+      setFilterStatus("");
       return;
     }
-    const container = ensureCustomListEl();
-    if (!container) return;
-    container.style.display = "";
+    hideNativeList(nativeList);
+    const container = ensureCustomListEl(nativeList);
 
-    const rows = buildAndFilterSortRows();
+    const rowsKey = JSON.stringify([filterText, customSortColId, customSortDir, dataVersion]);
+    if (customRows.key !== rowsKey) customRows = { key: rowsKey, rows: buildAndFilterSortRows() };
+    const rows = customRows.rows;
+    setFilterStatus(filterText ? `${rows.length} match${rows.length === 1 ? "" : "es"}` : "");
     container.style.height = rows.length * ROW_HEIGHT_PX + "px";
 
-    const scrollEl = customScrollEl || container.parentElement;
-    const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
-    const viewHeight = scrollEl ? scrollEl.clientHeight : 600;
-    const buffer = 8;
-    const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - buffer);
-    const last = Math.min(rows.length, Math.ceil((scrollTop + viewHeight) / ROW_HEIGHT_PX) + buffer);
+    const tracklist = findTracklist();
+    const durationHeader = lastNativeCell(tracklist.querySelector(SEL_TRACKLIST_HEADER_ROW), SEL_NATIVE_HEADER_CELL);
+    const showDuration = !!durationHeader && !!durationHeader.querySelector("button, svg");
+    const lines = templateLines(withExtraColumns(nativeTemplate(tracklist), activeColumns()) || "");
+    const [first, last] = visibleRowRange({
+      scrolled: customScrollEl.getBoundingClientRect().top - container.getBoundingClientRect().top,
+      viewHeight: customScrollEl.clientHeight,
+      total: rows.length,
+      rowHeight: ROW_HEIGHT_PX,
+      buffer: 8,
+    });
 
-    container.innerHTML = "";
-    const frag = document.createDocumentFragment();
-    for (let i = first; i < last; i++) frag.appendChild(renderCustomRow(rows[i], i));
-    container.appendChild(frag);
+    // Rebuilding the rows wakes our own observer, which calls this again: without this
+    // check the list would be torn down and rebuilt every ~120ms for as long as it's open.
+    const key = customListKey({ filterText, sortColId: customSortColId, sortDir: customSortDir, lines: showDuration ? lines : [...lines, "no-duration"], first, last, dataVersion });
+    if (key === customListRenderedKey) return;
+    customListRenderedKey = key;
+    container.replaceChildren(...rows.slice(first, last).map((entry, i) => renderCustomRow(entry, first + i, lines, showDuration)));
+  }
 
+  function setFilterStatus(text) {
     const status = document.getElementById("lfp-filter-status");
-    if (status) status.textContent = filterText ? `${rows.length} match${rows.length === 1 ? "" : "es"}` : "";
+    if (status && status.textContent !== text) status.textContent = text;
   }
 
   function updateSortIndicators() {
-    document.querySelectorAll("[data-lfp-col]").forEach((cell) => {
-      if (!cell.matches('[role="columnheader"]')) return;
+    document.querySelectorAll('[role="columnheader"][data-lfp-col]').forEach((cell) => {
       const id = cell.dataset.lfpCol;
       const def = COLUMN_DEFS.find((c) => c.id === id);
       if (!def) return;
@@ -1762,11 +1958,10 @@
     const existing = document.getElementById("lfp-filter-bar");
     if (existing && existing.querySelector("#lfp-open-settings")) return;
     if (existing) existing.remove();
-    // Anchored above the header row (the same stable container used for header
-    // cell insertion) rather than inside Spotify's own toolbar — that toolbar's
-    // flex layout is not well understood and swallowed the input visually.
-    const headerRow = document.querySelector(SEL_TRACKLIST_HEADER_ROW);
-    if (!headerRow || !headerRow.parentElement) return;
+    // Outside the grid: the grid handles key presses for its rows, and its header is sticky
+    // with a fixed height.
+    const tracklist = findTracklist();
+    if (!tracklist || !tracklist.parentElement) return;
 
     const wrap = document.createElement("div");
     wrap.id = "lfp-filter-bar";
@@ -1795,7 +1990,7 @@
     wrap.appendChild(input);
     wrap.appendChild(status);
     wrap.appendChild(settingsBtn);
-    headerRow.parentElement.insertBefore(wrap, headerRow);
+    tracklist.parentElement.insertBefore(wrap, tracklist);
   }
 
   //#endregion

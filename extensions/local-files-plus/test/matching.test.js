@@ -79,3 +79,16 @@ test("falls back to the title tag, then to the file name without its track numbe
   assert.equal(matched.get("a"), tagged);
   assert.equal(matched.get("b"), numbered);
 });
+
+test("finds a row by title and duration, and by title alone only when no other track has that title", () => {
+  const { buildRowLookup } = require("../local-files-plus.js");
+  const track = (uri, name, ms) => ({ uri, name, duration: { milliseconds: ms } });
+  const tracks = [track("a", "Intro", 45000), track("b", "Intro", 190000), track("c", "Currents", 60000), track("d", "Outro", 60000), track("e", "Outro", 70000)];
+  // "e" has no file: "Outro" alone must still count as ambiguous.
+  const lookup = buildRowLookup(tracks, new Map([["a", "recA"], ["b", "recB"], ["c", "recC"], ["d", "recD"]]));
+  assert.equal(lookup.get("Intro|0:45")[0].rec, "recA");
+  assert.equal(lookup.get("Intro|3:10")[0].rec, "recB");
+  assert.equal(lookup.get("Currents|")[0].rec, "recC");
+  assert.equal(lookup.has("Intro|"), false);
+  assert.equal(lookup.has("Outro|"), false);
+});
