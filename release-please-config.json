@@ -74,6 +74,14 @@
       "extra-files": [
         "playlist-watch.js"
       ]
+    },
+    "extensions/album-shuffle": {
+      "release-type": "simple",
+      "component": "album-shuffle",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "album-shuffle.js"
+      ]
     }
   }
 }

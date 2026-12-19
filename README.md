@@ -5,6 +5,7 @@ Extensions for the Spotify desktop client, built for [Spicetify](https://spiceti
 | Extension | What it does |
 |---|---|
 | [Album Length](extensions/album-length) | Show the length of each track's source album/EP inline in playlists, Liked Songs, and the Queue. |
+| [Album Shuffle](extensions/album-shuffle) | Play a playlist or your saved albums in random album order, with each album's songs in sequence |
 | [Enhanced Folders](extensions/enhanced-folders) | Add custom images and descriptions to Spotify playlist folders. |
 | [Enhanced Pins](extensions/enhanced-pins) | Unlimited pins in their own sidebar section, with sorting, icons, and backup |
 | [Listening List](extensions/listening-list) | Mark albums and tracks as listened, with inline indicators across Spotify. |
