@@ -48,7 +48,7 @@ const SELECTOR_RIGHT_SIDEBAR_CONTENT = '.main-nowPlayingView-nowPlayingGrid';
 const SELECTOR_RIGHT_SIDEBAR_ALT = '[data-testid="NPV_Panel_OpenDiv"]';
 
 /** The cover art (or its video) at the top of SELECTOR_RIGHT_SIDEBAR_ALT */
-const SELECTOR_NPV_COVER = '[data-testid="track-visual-enhancement"], [data-testid="context-link"]';
+const SELECTOR_NPV_COVER = '[data-testid="track-visual-enhancement"]';
 
 /** Matches while a Now Playing panel is open, whichever structure it has */
 const SELECTOR_NPV_OPEN = `${SELECTOR_NPV_ROOT}, ${SELECTOR_RIGHT_SIDEBAR_ALT}`;
@@ -1165,6 +1165,7 @@ function removeRYMUI() {
   if (rymCard) {
     rymCard.remove();
     rymCard = null;
+    lastPlacement = null;
   }
 }
 
@@ -1830,7 +1831,7 @@ function registerHealthHook() {
     if (rymCard && !rymCard.isConnected && document.querySelector(SELECTOR_NPV_OPEN)) {
       errors.push('Could not find content container');
     }
-    if (rymCard && rymCard.isConnected && !findPanelLayout()?.info) {
+    if (rymCard && rymCard.isConnected && loadConfig().position !== 'top' && !findPanelLayout()?.info) {
       errors.push('Could not find the title row, so the card is at the end of the panel');
     }
     return {
