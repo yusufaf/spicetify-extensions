@@ -13,7 +13,9 @@ Songs leave Spotify without notice. By default the app hides them, so a playlist
 - Lists songs that left a playlist in the last 90 days.
 - Shows one notification when a check finds songs that newly left Spotify.
 
-Colored "last played" markers on playlists follow in a second PR. Not planned for v1: export, podcast episodes, playlists owned by others.
+- Shows when each playlist was last played, in Your Library and on playlist pages, colored by how long ago (added in a second PR).
+
+Not planned for v1: last-played markers in compact, grid and collapsed library views, export, podcast episodes, playlists owned by others.
 
 ## Decisions
 
@@ -28,6 +30,9 @@ Colored "last played" markers on playlists follow in a second PR. Not planned fo
 | Storage | IndexedDB, one record per playlist, keyed by username | Snapshots are too big for `localStorage`, and accounts can share a computer |
 | Scheduling | Per playlist, by its own last check | An interrupted check picks up where it stopped |
 | Deleted playlists | Their record is dropped after a week out of the library | An incomplete library read would otherwise wipe their history |
+| Last-played source | `lastPlayedAt` from `LibraryAPI.getContents` | Spotify already keeps it, so nothing has to be tracked and it works from the start |
+| Playlists without a date | "No play on record", without a color | Spotify's dates only go back so far, so "never played" could be false |
+| Marker colors | Four tiers with editable colors and days, as in Album Length | The text carries the meaning, the color only supports it |
 | Local files | Skipped | They read as unplayable on every computer that doesn't have them |
 
 ## Feasibility results
@@ -37,4 +42,5 @@ Colored "last played" markers on playlists follow in a second PR. Not planned fo
 - A 4,179-song playlist reads in about 6 seconds, complete.
 - `PlayabilityAPI.subscribeToPlayability(uris, callback)` gives the reason for every unavailable song asked about.
 - In one library of 981 Liked Songs, 24 were unplayable: 15 were local files and 9 had left Spotify.
-- Not tested: what reads return while offline. The extension doesn't check while `navigator.onLine` is false.
+- `lastPlayedAt` was filled in for 99 of 155 playlists, those in folders included. The oldest date was 2025-05-30. One read of all playlists takes about 50 ms, and a few seconds of play updates the date.
+- Not tested: whether plays on a phone update the date, and what reads return while offline. The extension doesn't check while `navigator.onLine` is false.

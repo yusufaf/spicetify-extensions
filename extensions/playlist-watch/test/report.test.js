@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { PW_DAY_MS, pwDue, pwOwnPlaylists, pwGroups, pwAgo, pwParseConfig } = require("../playlist-watch.js");
+const { PW_DAY_MS, pwDue, pwOwnPlaylists, pwGroups, pwAgo, pwMarker, pwParseConfig } = require("../playlist-watch.js");
 
 const track = (name, goneAt) => ({ name, artists: "Artist", album: "Album", addedAt: "", goneAt });
 
@@ -47,15 +47,44 @@ test("groups songs that left a playlist", () => {
   assert.equal(missing[0].uri, "a", "the snapshot isn't reordered");
 });
 
-test("says how long ago a check was", () => {
+test("says how long ago something was", () => {
   assert.equal(pwAgo(30_000), "just now");
-  assert.equal(pwAgo(60_000), "1 minute ago");
-  assert.equal(pwAgo(5 * 60 * 60_000), "5 hours ago");
-  assert.equal(pwAgo(3 * PW_DAY_MS), "3 days ago");
+  assert.equal(pwAgo(60_000), "1 min ago");
+  assert.equal(pwAgo(5 * 60 * 60_000), "5 hr ago");
+  assert.equal(pwAgo(PW_DAY_MS), "1 day ago");
+  assert.equal(pwAgo(29 * PW_DAY_MS), "29 days ago");
+  assert.equal(pwAgo(30 * PW_DAY_MS), "1 mo ago");
+  assert.equal(pwAgo(364 * PW_DAY_MS), "12 mo ago");
+  assert.equal(pwAgo(800 * PW_DAY_MS), "2 yr ago");
+});
+
+const DEFAULTS = {
+  enabled: true,
+  notify: true,
+  markers: true,
+  colorMarkers: true,
+  colors: { recent: "#1ed760", aging: "#ffd24c", old: "#ff8a3d", stale: "#ff5c5c" },
+  days: { recent: 30, aging: 90, old: 180 },
+};
+
+test("picks a marker's color tier by age", () => {
+  const now = 1000 * PW_DAY_MS;
+  const tier = (days) => pwMarker(now - days * PW_DAY_MS, now, DEFAULTS.days).tier;
+  assert.deepEqual([0, 29, 30, 89, 90, 179, 180, 900].map(tier), ["recent", "recent", "aging", "aging", "old", "old", "stale", "stale"]);
+  assert.deepEqual(pwMarker(now + 5000, now, DEFAULTS.days), { text: "just now", tier: "recent" });
+});
+
+test("doesn't claim a playlist without a date was never played", () => {
+  assert.deepEqual(pwMarker(null, 1000, DEFAULTS.days), { text: "No play on record", tier: "none" });
 });
 
 test("merges stored config over defaults and ignores garbage", () => {
-  const defaults = { enabled: true, notify: true };
-  assert.deepEqual(pwParseConfig('{"notify":false,"extra":1}'), { ...defaults, notify: false });
-  for (const raw of [null, "x", "[1]", '{"enabled":"no"}']) assert.deepEqual(pwParseConfig(raw), defaults);
+  assert.deepEqual(pwParseConfig('{"notify":false,"extra":1}'), { ...DEFAULTS, notify: false });
+  for (const raw of [null, "x", "[1]", "null", '{"enabled":"no","colors":{"old":"red"},"days":"x"}']) assert.deepEqual(pwParseConfig(raw), DEFAULTS);
+});
+
+test("keeps valid colors and puts day limits in order", () => {
+  const config = pwParseConfig('{"colors":{"old":"#123ABC","stale":"#12"},"days":{"recent":100,"aging":50,"old":0}}');
+  assert.deepEqual(config.colors, { ...DEFAULTS.colors, old: "#123ABC" });
+  assert.deepEqual(config.days, { recent: 100, aging: 101, old: 180 });
 });

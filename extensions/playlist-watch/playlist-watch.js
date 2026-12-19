@@ -3,7 +3,7 @@
 // x-release-please-start-version
 // VERSION: 0.1.0
 // x-release-please-end-version
-// DESCRIPTION: See which songs in your playlists disappeared from Spotify, and get told when more do
+// DESCRIPTION: See which songs in your playlists disappeared from Spotify, and when you last played each playlist
 
 (function () {
 'use strict';
@@ -120,7 +120,16 @@ function sharedFooterCss(ext, { sticky = false } = {}) {
 
 const PW_LOG = '[Playlist Watch]';
 const PW_CONFIG_KEY = 'playlist-watch-config';
-const PW_DEFAULT_CONFIG = { enabled: true, notify: true };
+const PW_DEFAULT_CONFIG = {
+  enabled: true,
+  notify: true,
+  markers: true,
+  colorMarkers: true,
+  colors: { recent: '#1ed760', aging: '#ffd24c', old: '#ff8a3d', stale: '#ff5c5c' },
+  days: { recent: 30, aging: 90, old: 180 },
+};
+/** Marker tiers, most recently played first. `stale` is open-ended, so it has no day limit. */
+const PW_TIERS = ['recent', 'aging', 'old', 'stale'];
 const PW_DB_NAME = 'playlist-watch';
 const PW_DB_VERSION = 1;
 const PW_STORE = 'playlists';
@@ -144,6 +153,13 @@ const PW_MISSING_KEEP_MS = 90 * PW_DAY_MS;
 const PW_DROP_AFTER_MS = 7 * PW_DAY_MS;
 /** Rows drawn per playlist in the report. */
 const PW_MAX_ROWS = 200;
+const PW_LIBRARY_PAGE = 500;
+/** Shortest time between two marker redraws while Spotify changes the page. */
+const PW_REDRAW_MS = 200;
+/** Shortest time between two reads of the dates because a playlist on screen has none yet. */
+const PW_RELOAD_MS = 60 * 1000;
+/** Spotify records a play a few seconds after it starts. */
+const PW_PLAY_RECORDED_MS = 5000;
 //#endregion
 
 //#region State
@@ -157,6 +173,10 @@ let pwProgress = { done: 0, total: 0 };
 /** How many playlists the last check found to watch. */
 let pwWatchedCount = 0;
 let pwLastError = null;
+/** When each playlist in the library was last played, null if Spotify has no date. @type {Map<string, number|null>} */
+let pwPlayed = new Map();
+let pwPlayedReadAt = 0;
+let pwRedrawTimer = null;
 /** Refreshes the open report window, if there is one. @type {((finished: boolean) => void)|null} */
 let pwOnProgress = null;
 //#endregion
@@ -303,35 +323,82 @@ function pwCount(n, noun) {
 }
 
 /**
- * Describes how long ago something happened.
+ * Describes how long ago something happened, short enough for a sidebar row.
  * @param {number} ms
  * @returns {string}
  */
 function pwAgo(ms) {
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${pwCount(minutes, 'minute')} ago`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${pwCount(hours, 'hour')} ago`;
-  return `${pwCount(Math.floor(hours / 24), 'day')} ago`;
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${pwCount(days, 'day')} ago`;
+  if (days < 365) return `${Math.floor(days / 30)} mo ago`;
+  return `${Math.floor(days / 365)} yr ago`;
+}
+
+/**
+ * The text and color tier of a playlist's last-played marker.
+ * @param {number|null} playedAt
+ * @param {number} now
+ * @param {{recent: number, aging: number, old: number}} days
+ * @returns {{text: string, tier: string}} Tier 'none' when Spotify has no date. Its dates only go back
+ *   so far, so that doesn't mean the playlist was never played.
+ */
+function pwMarker(playedAt, now, days) {
+  if (playedAt === null) return { text: 'No play on record', tier: 'none' };
+  const age = Math.max(0, now - playedAt);
+  return { text: pwAgo(age), tier: PW_TIERS.find((tier) => age < days[tier] * PW_DAY_MS) ?? 'stale' };
 }
 //#endregion
 
 //#region Storage
 /**
+ * Keeps the marker day limits whole and ascending, so no tier becomes unreachable.
+ * @param {Object|undefined} raw
+ * @returns {{recent: number, aging: number, old: number}}
+ */
+function pwNormalizeDays(raw) {
+  const read = (tier) => {
+    const n = Math.round(Number(raw?.[tier]));
+    return n >= 1 && n <= 10000 ? n : PW_DEFAULT_CONFIG.days[tier];
+  };
+  const recent = read('recent');
+  const aging = Math.max(read('aging'), recent + 1);
+  return { recent, aging, old: Math.max(read('old'), aging + 1) };
+}
+
+/**
  * Parses the stored config, merged over defaults.
  * @param {string|null} raw
- * @returns {{enabled: boolean, notify: boolean}}
+ * @returns {typeof PW_DEFAULT_CONFIG}
  */
 function pwParseConfig(raw) {
-  const config = { ...PW_DEFAULT_CONFIG };
+  let parsed = null;
   try {
-    const parsed = raw ? JSON.parse(raw) : null;
-    for (const key of Object.keys(config)) {
-      if (typeof parsed?.[key] === 'boolean') config[key] = parsed[key];
-    }
+    parsed = raw ? JSON.parse(raw) : null;
   } catch {}
+  const config = { ...PW_DEFAULT_CONFIG, colors: { ...PW_DEFAULT_CONFIG.colors }, days: pwNormalizeDays(parsed?.days) };
+  for (const key of ['enabled', 'notify', 'markers', 'colorMarkers']) {
+    if (typeof parsed?.[key] === 'boolean') config[key] = parsed[key];
+  }
+  for (const tier of PW_TIERS) {
+    if (/^#[0-9a-f]{6}$/i.test(parsed?.colors?.[tier])) config.colors[tier] = parsed.colors[tier];
+  }
   return config;
+}
+
+/**
+ * Changes part of the config, saves it and redraws the markers.
+ * @param {Partial<typeof PW_DEFAULT_CONFIG>} changes
+ */
+function pwSetConfig(changes) {
+  pwConfig = { ...pwConfig, ...changes };
+  Spicetify.LocalStorage.set(PW_CONFIG_KEY, JSON.stringify(pwConfig));
+  pwApplyColors();
+  pwDrawMarkers();
 }
 
 /**
@@ -538,6 +605,124 @@ function pwCheckIfDue() {
 }
 //#endregion
 
+//#region Last Played Markers
+/** Reads when each playlist in the library was last played, then redraws the markers. */
+async function pwLoadPlayed() {
+  const library = Spicetify.Platform.LibraryAPI;
+  const filters = [library.getStaticallyKnownFilters().playlist.filterId];
+  const played = new Map();
+  for (let offset = 0, total = 1; offset < total; offset += PW_LIBRARY_PAGE) {
+    const page = await library.getContents({ filters, flattenTree: true, offset, limit: PW_LIBRARY_PAGE });
+    total = page.totalLength;
+    for (const { type, uri, lastPlayedAt } of page.items) {
+      if (type === 'playlist') played.set(uri, Date.parse(lastPlayedAt) || null);
+    }
+  }
+  pwPlayed = played;
+  pwDrawMarkers();
+}
+
+/** Reloads the dates if markers are on. A failure leaves the old ones. */
+function pwRefreshPlayed() {
+  if (!pwConfig.markers) return;
+  pwPlayedReadAt = Date.now();
+  pwLoadPlayed().catch((err) => console.warn(`${PW_LOG} Couldn't read when playlists were last played`, err));
+}
+
+/** Reloads the dates once Spotify has recorded a play from a playlist it last dated over an hour ago. */
+function pwOnSongChange() {
+  const uri = Spicetify.Platform.PlayerAPI?._state?.context?.uri;
+  if (pwPlayed.has(uri) && Date.now() - pwPlayed.get(uri) > 60 * 60 * 1000) setTimeout(pwRefreshPlayed, PW_PLAY_RECORDED_MS);
+}
+
+/**
+ * The lines on screen that get a marker: playlist rows in Your Library, Enhanced Pins' own rows,
+ * and the details line at the top of a playlist page. Compact and grid views have no room for one.
+ * `hover` is the element that shows the exact date, if it isn't the marker: Spotify covers its
+ * library rows with a button, so the marker itself never sees the mouse there.
+ * @returns {Array<{uri: string, line: Element, hover?: Element|null, onPage?: boolean}>}
+ */
+function pwMarkerSpots() {
+  const spots = [];
+  const sidebar = document.getElementById('Desktop_LeftSidebar_Id');
+  const prefix = 'listrow-subtitle-';
+  for (const line of sidebar?.querySelectorAll(`[id^="${prefix}spotify:playlist:"]`) ?? []) {
+    const hover = line.closest('[role="row"]')?.querySelector(`[role="button"][aria-labelledby~="${line.id}"]`);
+    spots.push({ uri: line.id.slice(prefix.length), line, hover });
+  }
+  for (const row of sidebar?.querySelectorAll('.ep-view-list .ep-item[data-uri^="spotify:playlist:"]') ?? []) {
+    spots.push({ uri: row.getAttribute('data-uri'), line: row.querySelector('.ep-item-subtitle') });
+  }
+  const page = document.querySelector('[data-testid="playlist-page"]');
+  if (page) {
+    spots.push({ uri: page.getAttribute('data-test-uri'), line: page.querySelector('[data-separator]')?.parentElement, onPage: true });
+  }
+  return spots.filter(({ line }) => line);
+}
+
+/** Puts a marker on every playlist line on screen, and removes the ones that no longer belong. */
+function pwDrawMarkers() {
+  const current = new Set();
+  const now = Date.now();
+  let unknown = false;
+  for (const { uri, line, hover, onPage } of pwConfig.markers ? pwMarkerSpots() : []) {
+    if (!pwPlayed.has(uri)) {
+      unknown ||= !onPage;
+      continue;
+    }
+    const playedAt = pwPlayed.get(uri);
+    const { text: age, tier } = pwMarker(playedAt, now, pwConfig.days);
+    const text = onPage && playedAt !== null ? `Played ${age}` : age;
+    const title = playedAt === null ? 'Spotify has no date for this playlist' : `Last played ${new Date(playedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+    let marker = line.querySelector(':scope > .pw-marker');
+    if (!marker) {
+      marker = pwElement('span', 'pw-marker');
+      line.append(marker);
+    }
+    // Write only what changed: every write wakes the observers of this and other extensions.
+    if (marker.textContent !== text) marker.textContent = text;
+    const titled = hover ?? marker;
+    if (titled.title !== title) titled.title = title;
+    if (hover) {
+      hover.classList.add('pw-hover');
+      current.add(hover);
+    }
+    if (marker.dataset.tier !== tier) marker.dataset.tier = tier;
+    // Spotify sometimes ends the line on a playlist page with a separator of its own.
+    const previous = marker.previousElementSibling;
+    marker.classList.toggle('pw-no-dot', previous?.textContent.trim() === '•' && previous.offsetWidth > 0);
+    current.add(marker);
+  }
+  for (const marker of document.querySelectorAll('.pw-marker')) {
+    if (!current.has(marker)) marker.remove();
+  }
+  for (const hover of document.querySelectorAll('.pw-hover')) {
+    if (current.has(hover)) continue;
+    hover.classList.remove('pw-hover');
+    hover.removeAttribute('title');
+  }
+  // A playlist added since the last read, or a read that failed.
+  if (unknown && now - pwPlayedReadAt > PW_RELOAD_MS) pwRefreshPlayed();
+}
+
+/** Passes the configured colors to the stylesheet. */
+function pwApplyColors() {
+  for (const tier of PW_TIERS) {
+    document.documentElement.style.setProperty(`--pw-${tier}`, pwConfig.colorMarkers ? pwConfig.colors[tier] : 'inherit');
+  }
+}
+
+/** Keeps the markers in place while Spotify redraws its lists. */
+function pwWatchPage() {
+  new MutationObserver(() => {
+    pwRedrawTimer ??= setTimeout(() => {
+      pwRedrawTimer = null;
+      pwDrawMarkers();
+    }, PW_REDRAW_MS);
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'data-uri', 'data-test-uri'] });
+}
+//#endregion
+
 //#region Report
 /**
  * @param {string} tag
@@ -614,7 +799,7 @@ function pwGroupElement(group, kind) {
 
 /**
  * A settings checkbox.
- * @param {'enabled'|'notify'} key
+ * @param {'enabled'|'notify'|'markers'|'colorMarkers'} key
  * @param {string} text
  * @returns {HTMLLabelElement}
  */
@@ -624,11 +809,59 @@ function pwToggle(key, text) {
   box.type = 'checkbox';
   box.checked = pwConfig[key];
   box.addEventListener('change', () => {
-    pwConfig = { ...pwConfig, [key]: box.checked };
-    Spicetify.LocalStorage.set(PW_CONFIG_KEY, JSON.stringify(pwConfig));
+    pwSetConfig({ [key]: box.checked });
+    if (key === 'markers') pwRefreshPlayed();
   });
   label.append(pwElement('span', '', text), box);
   return label;
+}
+
+/**
+ * The folded settings for marker colors and day limits.
+ * @returns {HTMLElement}
+ */
+function pwMarkerSettings() {
+  const details = pwElement('details', 'pw-group');
+  const inputs = [];
+  // Updates the fields in place. Redrawing them would take the focus from the one just clicked.
+  const refresh = () => {
+    for (const { tier, color, days } of inputs) {
+      color.value = pwConfig.colors[tier];
+      if (days) days.value = String(pwConfig.days[tier]);
+      color.setAttribute('aria-label', days ? `Color for playlists played in the last ${days.value} days` : 'Color for playlists played longer ago');
+    }
+  };
+  const rows = PW_TIERS.map((tier, i) => {
+    const row = pwElement('div', 'pw-tier');
+    const color = document.createElement('input');
+    color.type = 'color';
+    color.addEventListener('input', () => pwSetConfig({ colors: { ...pwConfig.colors, [tier]: color.value } }));
+    row.append(color);
+    if (tier === 'stale') {
+      row.append('Played longer ago');
+      inputs.push({ tier, color });
+      return row;
+    }
+    const days = document.createElement('input');
+    days.type = 'number';
+    days.min = '1';
+    days.className = 'pw-days';
+    days.setAttribute('aria-label', `Days for color ${i + 1}`);
+    days.addEventListener('change', () => {
+      pwSetConfig({ days: pwNormalizeDays({ ...pwConfig.days, [tier]: days.value }) });
+      refresh();
+    });
+    row.append('Played in the last', days, 'days');
+    inputs.push({ tier, color, days });
+    return row;
+  });
+  const reset = pwButton('Reset', () => {
+    pwSetConfig({ colors: { ...PW_DEFAULT_CONFIG.colors }, days: { ...PW_DEFAULT_CONFIG.days } });
+    refresh();
+  });
+  details.append(pwElement('summary', 'pw-group-name', 'Last-played colors'), pwToggle('colorMarkers', 'Color by how long ago'), ...rows, reset);
+  refresh();
+  return details;
 }
 
 /**
@@ -701,7 +934,7 @@ function pwOpenReport() {
   const body = pwElement('div', 'pw-body');
   // PopupModal closes on clicks outside it, and a button that was just redrawn counts as outside.
   body.addEventListener('click', (event) => event.stopPropagation());
-  body.append(top, pwToggle('enabled', 'Check my playlists every day'), pwToggle('notify', 'Notify me when songs leave Spotify'), lists);
+  body.append(top, pwToggle('enabled', 'Check my playlists every day'), pwToggle('notify', 'Notify me when songs leave Spotify'), pwToggle('markers', 'Show when playlists were last played'), pwMarkerSettings(), lists);
   const root = pwElement('div', 'pw-report');
   root.append(body);
   root.insertAdjacentHTML('beforeend', sharedFooterHtml(EXT));
@@ -748,6 +981,18 @@ function pwInjectStyles() {
     }
     .pw-button:hover:not(:disabled) { border-color: var(--spice-text); }
     .pw-button:disabled { opacity: 0.5; cursor: default; }
+    .pw-tier { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 16px; }
+    .pw-tier input { border: 0; border-radius: 4px; background: rgba(var(--spice-rgb-text), 0.07); color: var(--spice-text); font: inherit; }
+    .pw-tier input[type="color"] { width: 32px; height: 24px; padding: 2px; cursor: pointer; }
+    .pw-days { width: 72px; padding: 4px 8px; }
+
+    .pw-marker { flex-shrink: 0; color: inherit; font-size: 0.8125rem; white-space: nowrap; }
+    .pw-marker::before { content: "•"; margin: 0 4px; color: var(--spice-subtext); }
+    /* Enhanced Pins' rows would cut off the marker instead of shortening the owner's name. */
+    .ep-item-subtitle:has(> .pw-marker) > .ep-subtitle-full { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .pw-marker.pw-no-dot { margin-left: 4px; }
+    .pw-marker.pw-no-dot::before { content: none; }
+    ${PW_TIERS.map((tier) => `.pw-marker[data-tier="${tier}"] { color: var(--pw-${tier}); }`).join('\n    ')}
 
     /* Spicetify's isLarge PopupModal can fill the viewport whatever the content; cap only ours. */
     .main-embedWidgetGenerator-container:has(.pw-report) {
@@ -775,19 +1020,19 @@ function pwReady() {
     platform?.UserAPI &&
     platform?.RootlistAPI &&
     platform?.PlaylistAPI &&
-    platform?.PlayabilityAPI
+    platform?.PlayabilityAPI &&
+    Spicetify?.Player?.addEventListener
   );
 }
 
 /**
  * Exposes the extension's state to spicetify-compat's `check`
  * (https://github.com/yusufaf/spicetify-extensions/tree/main/tools/compat#health-hook-contract).
- * It draws nothing on Spotify's pages, so the anchor is the number of playlists it found to watch.
  */
 function pwRegisterHealthHook() {
   (window.__spicetifyHealth ??= {})['playlist-watch'] = () => ({
     ready: true,
-    anchors: { playlists: pwWatchedCount },
+    anchors: { playlists: pwWatchedCount, markers: document.querySelectorAll('.pw-marker').length },
     errors: pwLastError ? [pwLastError] : [],
   });
 }
@@ -802,7 +1047,14 @@ async function pwMain() {
   pwInjectStyles();
   new Spicetify.Menu.Item('Playlist Watch', false, pwOpenReport).register();
   setTimeout(pwCheckIfDue, PW_START_DELAY_MS);
-  setInterval(pwCheckIfDue, PW_POLL_MS);
+  setInterval(() => {
+    pwCheckIfDue();
+    pwRefreshPlayed();
+  }, PW_POLL_MS);
+  pwApplyColors();
+  pwRefreshPlayed();
+  pwWatchPage();
+  Spicetify.Player.addEventListener('songchange', pwOnSongChange);
   pwRegisterHealthHook();
   console.log(`${PW_LOG} Initialized`);
 }
@@ -817,6 +1069,7 @@ if (typeof module !== 'undefined' && module.exports) {
     pwOwnPlaylists,
     pwGroups,
     pwAgo,
+    pwMarker,
     pwParseConfig,
   };
 } else {

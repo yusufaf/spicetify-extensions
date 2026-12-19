@@ -179,7 +179,7 @@
   },
   {
     "name": "Playlist Watch",
-    "description": "See which songs in your playlists disappeared from Spotify, and get told when more do.",
+    "description": "See which songs in your playlists disappeared from Spotify, and when you last played each playlist.",
     "preview": "extensions/playlist-watch/preview.png",
     "main": "extensions/playlist-watch/playlist-watch.js",
     "readme": "extensions/playlist-watch/README.md",
@@ -194,6 +194,7 @@
       "unavailable",
       "greyed out",
       "removed songs",
+      "last played",
       "notifications"
     ]
   }
