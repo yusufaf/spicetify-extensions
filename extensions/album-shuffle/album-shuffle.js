@@ -1,7 +1,7 @@
 // NAME: Album Shuffle
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 0.0.0
+// VERSION: 0.1.0
 // x-release-please-end-version
 // DESCRIPTION: Play a playlist or your saved albums in random album order, with each album's songs in sequence
 
@@ -24,7 +24,7 @@ const EXT = {
   name: 'Album Shuffle',
   slug: 'album-shuffle',
   // x-release-please-start-version
-  version: '0.0.0',
+  version: '0.1.0',
   // x-release-please-end-version
   footerPrefix: 'as-window',
 };
