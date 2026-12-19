@@ -176,6 +176,9 @@ let pwLastError = null;
 /** When each playlist in the library was last played, null if Spotify has no date. @type {Map<string, number|null>} */
 let pwPlayed = new Map();
 let pwPlayedReadAt = 0;
+let pwPlayedRead = 0;
+/** Rows on screen that a read gave no date for, such as Liked Songs. @type {Set<string>} */
+const pwUnlisted = new Set();
 let pwRedrawTimer = null;
 /** Refreshes the open report window, if there is one. @type {((finished: boolean) => void)|null} */
 let pwOnProgress = null;
@@ -606,8 +609,12 @@ function pwCheckIfDue() {
 //#endregion
 
 //#region Last Played Markers
-/** Reads when each playlist in the library was last played, then redraws the markers. */
-async function pwLoadPlayed() {
+/**
+ * Reads when each playlist in the library was last played, then redraws the markers.
+ * @param {string[]} wanted Playlists on screen that had no date yet.
+ */
+async function pwLoadPlayed(wanted) {
+  const read = ++pwPlayedRead;
   const library = Spicetify.Platform.LibraryAPI;
   const filters = [library.getStaticallyKnownFilters().playlist.filterId];
   const played = new Map();
@@ -618,15 +625,23 @@ async function pwLoadPlayed() {
       if (type === 'playlist') played.set(uri, Date.parse(lastPlayedAt) || null);
     }
   }
+  // A newer read has started, and may already have finished.
+  if (read !== pwPlayedRead) return;
   pwPlayed = played;
+  for (const uri of wanted) {
+    if (!played.has(uri)) pwUnlisted.add(uri);
+  }
   pwDrawMarkers();
 }
 
-/** Reloads the dates if markers are on. A failure leaves the old ones. */
-function pwRefreshPlayed() {
+/**
+ * Reloads the dates if markers are on. A failure leaves the old ones.
+ * @param {string[]} [wanted]
+ */
+function pwRefreshPlayed(wanted = []) {
   if (!pwConfig.markers) return;
   pwPlayedReadAt = Date.now();
-  pwLoadPlayed().catch((err) => console.warn(`${PW_LOG} Couldn't read when playlists were last played`, err));
+  pwLoadPlayed(wanted).catch((err) => console.warn(`${PW_LOG} Couldn't read when playlists were last played`, err));
 }
 
 /** Reloads the dates once Spotify has recorded a play from a playlist it last dated over an hour ago. */
@@ -664,10 +679,10 @@ function pwMarkerSpots() {
 function pwDrawMarkers() {
   const current = new Set();
   const now = Date.now();
-  let unknown = false;
+  const unknown = [];
   for (const { uri, line, hover, onPage } of pwConfig.markers ? pwMarkerSpots() : []) {
     if (!pwPlayed.has(uri)) {
-      unknown ||= !onPage;
+      if (!onPage && !pwUnlisted.has(uri)) unknown.push(uri);
       continue;
     }
     const playedAt = pwPlayed.get(uri);
@@ -702,7 +717,7 @@ function pwDrawMarkers() {
     hover.removeAttribute('title');
   }
   // A playlist added since the last read, or a read that failed.
-  if (unknown && now - pwPlayedReadAt > PW_RELOAD_MS) pwRefreshPlayed();
+  if (unknown.length && now - pwPlayedReadAt > PW_RELOAD_MS) pwRefreshPlayed(unknown);
 }
 
 /** Passes the configured colors to the stylesheet. */
@@ -1020,8 +1035,7 @@ function pwReady() {
     platform?.UserAPI &&
     platform?.RootlistAPI &&
     platform?.PlaylistAPI &&
-    platform?.PlayabilityAPI &&
-    Spicetify?.Player?.addEventListener
+    platform?.PlayabilityAPI
   );
 }
 
@@ -1054,7 +1068,7 @@ async function pwMain() {
   pwApplyColors();
   pwRefreshPlayed();
   pwWatchPage();
-  Spicetify.Player.addEventListener('songchange', pwOnSongChange);
+  Spicetify.Player?.addEventListener?.('songchange', pwOnSongChange);
   pwRegisterHealthHook();
   console.log(`${PW_LOG} Initialized`);
 }
