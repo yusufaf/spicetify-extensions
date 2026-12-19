@@ -8,6 +8,7 @@ Extensions for the Spotify desktop client, built for [Spicetify](https://spiceti
 | [Album Shuffle](extensions/album-shuffle) | Play a playlist or your saved albums in random album order, with each album's songs in sequence |
 | [Enhanced Folders](extensions/enhanced-folders) | Add custom images and descriptions to Spotify playlist folders. |
 | [Enhanced Pins](extensions/enhanced-pins) | Unlimited pins in their own sidebar section, with sorting, icons, and backup |
+| [Linked Tracks](extensions/linked-tracks) | Link songs in a playlist so that shuffle always plays them together and in order |
 | [Listening List](extensions/listening-list) | Mark albums and tracks as listened, with inline indicators across Spotify. |
 | [Local Files+](extensions/local-files-plus) | Real tag metadata as sortable, filterable columns on the Local Files page: artist, album artist, year, genre, bitrate/quality, file type, size, folder, and more. |
 | [Playlist Watch](extensions/playlist-watch) | See which songs in your playlists disappeared from Spotify, and when you last played each playlist |

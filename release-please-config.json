@@ -82,6 +82,14 @@
       "extra-files": [
         "album-shuffle.js"
       ]
+    },
+    "extensions/linked-tracks": {
+      "release-type": "simple",
+      "component": "linked-tracks",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "linked-tracks.js"
+      ]
     }
   }
 }

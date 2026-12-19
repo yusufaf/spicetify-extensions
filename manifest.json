@@ -217,5 +217,25 @@
       "random",
       "playback"
     ]
+  },
+  {
+    "name": "Linked Tracks",
+    "description": "Link songs in a playlist so that shuffle always plays them together and in order.",
+    "preview": "extensions/linked-tracks/preview.png",
+    "main": "extensions/linked-tracks/linked-tracks.js",
+    "readme": "extensions/linked-tracks/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "shuffle",
+      "playlists",
+      "linked songs",
+      "queue",
+      "playback"
+    ]
   }
 ]

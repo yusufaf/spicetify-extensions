@@ -17,6 +17,7 @@ export const EXTENSIONS = [
     { label: 'Trim Points', order: 9, slug: 'trim-points' },
     { label: 'Playlist Watch', order: 10, slug: 'playlist-watch' },
     { label: 'Album Shuffle', order: 11, slug: 'album-shuffle' },
+    { label: 'Linked Tracks', order: 12, slug: 'linked-tracks' },
 ]
 
 // The guides folder sits beside the generated extension folders, which the sync
