@@ -871,6 +871,29 @@
     return matched;
   }
 
+  /**
+   * Keys matched tracks by what their row shows: "title|duration", and "title|" for when the
+   * Duration column is hidden. The second only exists for titles a single track has, since
+   * otherwise a row could show another file's values.
+   * @param {any[]} tracks
+   * @param {Map<string, FileRecord>} matches keyed by track.uri
+   * @returns {Map<string, {rec: FileRecord, track: any}[]>}
+   */
+  function buildRowLookup(tracks, matches) {
+    const titleCounts = new Map();
+    for (const { name } of tracks) titleCounts.set(name, (titleCounts.get(name) || 0) + 1);
+    const lookup = new Map();
+    for (const track of tracks) {
+      const rec = matches.get(track.uri);
+      if (!rec) continue;
+      const key = track.name + "|" + formatDurationMs(track.duration.milliseconds);
+      if (!lookup.has(key)) lookup.set(key, []);
+      lookup.get(key).push({ rec, track });
+      if (titleCounts.get(track.name) === 1) lookup.set(track.name + "|", [{ rec, track }]);
+    }
+    return lookup;
+  }
+
   //#endregion
 
   //#region Column layout helpers (pure)
@@ -950,6 +973,7 @@
       readUint16BE,
       readFourCC,
       readSyncSafeUint32,
+      buildRowLookup,
       columnLine,
       withExtraColumns,
       templateLines,
@@ -1312,17 +1336,7 @@
       const tracks = await Spicetify.Platform.LocalFilesAPI.getTracks();
       cachedTracks = tracks;
       dataVersion++;
-      const next = new Map();
-      for (const track of tracks) {
-        const rec = trackMatchIndex.get(track.uri);
-        if (!rec) continue;
-        // The second key is for rows without a duration, when that column is hidden.
-        for (const key of [track.name + "|" + formatDurationMs(track.duration.milliseconds), track.name + "|"]) {
-          if (!next.has(key)) next.set(key, []);
-          next.get(key).push({ rec, track });
-        }
-      }
-      rowLookupBuckets = next;
+      rowLookupBuckets = buildRowLookup(tracks, trackMatchIndex);
     } catch (e) {
       console.warn(LOG_PREFIX, "Failed to rebuild row lookup.", e);
     } finally {
@@ -1575,6 +1589,8 @@
   //#region Observer / sweep (mirrors album-length's setupObserver -> scheduleInject -> injectAll)
 
   let injectScheduled = null;
+  /** Whether anything of ours may be on the page, so other pages don't pay for the cleanup. */
+  let injected = false;
 
   function scheduleInject() {
     // Not restarted by later changes: scrolling mutates the page constantly, and would keep
@@ -1588,9 +1604,11 @@
 
   function injectAll() {
     if (!isLocalFilesPage()) {
-      removeInjected();
+      if (injected) removeInjected();
+      injected = false;
       return;
     }
+    injected = true;
     tryAugmentNativeColumnPicker(); // idempotent; the picker button is page-specific and may not exist yet at boot
     ensureFilterInput();
     watchGridStyle(findTracklist());
