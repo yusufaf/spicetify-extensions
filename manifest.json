@@ -197,5 +197,25 @@
       "last played",
       "notifications"
     ]
+  },
+  {
+    "name": "Album Shuffle",
+    "description": "Play a playlist or your saved albums in random album order, with each album's songs in sequence.",
+    "preview": "extensions/album-shuffle/preview.png",
+    "main": "extensions/album-shuffle/album-shuffle.js",
+    "readme": "extensions/album-shuffle/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "shuffle",
+      "albums",
+      "album shuffle",
+      "random",
+      "playback"
+    ]
   }
 ]
