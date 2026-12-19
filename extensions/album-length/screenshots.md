@@ -27,7 +27,7 @@ tooltip, which seeds `{"displayMode":"tooltip"}`. Leave `album-length-cache` alo
 
 The page is the developer's public playlist "Albums to Listen To"
 (`/playlist/1D3sekhxS1jlX255u1WtXt`), which they are happy to show. Any public playlist mixing
-tracks from different albums works.
+tracks from different albums works, but measure the scroll offset and rects again for it.
 
 If the Producers extension is installed, seed `producers-config` with
 `{"albums":false,"playlists":false}`, or its names appear under the titles.

@@ -363,8 +363,9 @@ async function navigate(conn, path) {
   await pollUntil(conn, `(Spicetify.Platform.History.location?.pathname || '').includes(${JSON.stringify(path)})`, 10000);
 }
 
+// --allow-theme on every call: a leftover `stock` state would strip the theme under test.
 function shoot(args) {
-  const r = spawnSync(process.execPath, [SHOOT, ...args], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
+  const r = spawnSync(process.execPath, [SHOOT, ...args, '--allow-theme'], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
   return { ok: r.status === 0, out: (r.stdout + r.stderr).trim() };
 }
 
@@ -811,7 +812,7 @@ async function runCell(conn, spec, prepared, ctx) {
     // Always clipped: a full-viewport shot carries the user's library sidebar
     // and now-playing bar into a report that may get shared.
     const file = `${slug(cell.theme)}--${slug(cell.scheme ?? 'default') || 'default'}--${slug(sk)}.png`;
-    const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8), '--allow-theme']);
+    const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8)]);
     if (shot.ok) cell.shots[sk] = file;
     else cell.shotErrors = { ...cell.shotErrors, [sk]: shot.out.split('\n').pop() };
   }

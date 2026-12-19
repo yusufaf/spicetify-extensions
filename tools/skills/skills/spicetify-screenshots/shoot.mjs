@@ -37,7 +37,7 @@
 //   --scale <n>        re-rasterise at n x (this is what produces hi-dpi output;
 //                      deviceScaleFactor is inert on the Spotify client)
 //   --allow-overlap    capture even if the clip extends past the viewport
-//   --allow-theme      capture even if a theme is active (diagnostic shots only)
+//   --allow-theme      leave the theme alone, even after `stock`, and capture it anyway (diagnostic shots only)
 //
 // click / hover / verify options:
 //   --text <s>         disambiguate by visible text (click, hover), required text (verify)
@@ -224,7 +224,7 @@ async function mousePoint(conn, selector, opts, action) {
       deviceScaleFactor: 0, mobile: false,
     });
   }
-  if (state?.stock && cmd !== 'reset-viewport') await stripTheme(conn);
+  if (state?.stock && cmd !== 'reset-viewport' && !hasFlag('--allow-theme')) await stripTheme(conn);
 
   const opts = {
     text: flag('--text'),
