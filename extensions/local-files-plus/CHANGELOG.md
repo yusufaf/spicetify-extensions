@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/yusufaf/spicetify-extensions/compare/local-files-plus-v0.5.0...local-files-plus-v0.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **local-files-plus:** restore the columns on Spotify 1.3.x ([#40](https://github.com/yusufaf/spicetify-extensions/issues/40)) ([89521a5](https://github.com/yusufaf/spicetify-extensions/commit/89521a5be2c2a1bb850b08276b2fe139a2e0828c))
+
 ## [0.5.0](https://github.com/yusufaf/spicetify-extensions/compare/local-files-plus-v0.4.0...local-files-plus-v0.5.0) (2026-12-18)
 
 
