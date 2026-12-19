@@ -52,7 +52,11 @@ hid that real scans key files by their path from the chosen folder down.
   it must be perfectly stable. (A prior bug: the missing-tag marker span, appended
   inside the same title element used for row matching, poisoned its own lookup key
   and caused every affected row to flicker between matched/blank forever. Any change
-  near `applyMissingMarker` or `lookupRowRecord` should re-run this check.)
+  near `applyMissingMarker` or `lookupRowRecord` should re-run this check.) Repeat it
+  with a filter on: the custom list must not rebuild its rows while idle.
+- Hide Album, then Duration, from the same popover: the extra columns keep their values
+  and stay under their own headers, with and without a filter. Put both back.
+- Scroll fast: Duration never jumps into another column.
 
 ## T5: Missing-tag marker
 
@@ -74,9 +78,11 @@ Toggle a column off/on via the native popover; reload; confirm the choice surviv
   the native list should be hidden in favor of the custom windowed list while a
   filter or sort is active. Clearing the filter (with no active sort) restores the
   native list.
-- Click a row in the custom list: confirm `Spicetify.Player.isPlaying()` becomes
-  `true` shortly after (`Spicetify.Player.data` is not populated in every build —
-  don't rely on it).
+- Every value sits under its own header, Album included, with a filter or a sort on.
+- Sort while scrolled down: the first row ends up right below the sticky header.
+- Click a row in the custom list: that track starts playing.
+- Go to a playlist with a filter on: no `.lfp-*` elements there. Come back: the filter
+  still applies.
 
 ## T8: Cache
 
