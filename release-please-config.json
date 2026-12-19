@@ -66,6 +66,14 @@
       "extra-files": [
         "trim-points.js"
       ]
+    },
+    "extensions/playlist-watch": {
+      "release-type": "simple",
+      "component": "playlist-watch",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "playlist-watch.js"
+      ]
     }
   }
 }

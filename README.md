@@ -9,6 +9,7 @@ Extensions for the Spotify desktop client, built for [Spicetify](https://spiceti
 | [Enhanced Pins](extensions/enhanced-pins) | Unlimited pins in their own sidebar section, with sorting, icons, and backup |
 | [Listening List](extensions/listening-list) | Mark albums and tracks as listened, with inline indicators across Spotify. |
 | [Local Files+](extensions/local-files-plus) | Real tag metadata as sortable, filterable columns on the Local Files page: artist, album artist, year, genre, bitrate/quality, file type, size, folder, and more. |
+| [Playlist Watch](extensions/playlist-watch) | See which songs in your playlists disappeared from Spotify, and get told when more do |
 | [Producers](extensions/producers) | Show each track's producers, from Spotify's own credits, as a column on album and playlist pages. |
 | [RateYourMusic Integration](extensions/rym) | Quick access to RateYourMusic album and artist pages directly from Spotify's Now Playing sidebar |
 | [Smart Add](extensions/smart-add) | Suggests your mapped playlists first in Spotify's Add to playlist menu |

@@ -176,5 +176,25 @@
       "end time",
       "playback"
     ]
+  },
+  {
+    "name": "Playlist Watch",
+    "description": "See which songs in your playlists disappeared from Spotify, and get told when more do.",
+    "preview": "extensions/playlist-watch/preview.png",
+    "main": "extensions/playlist-watch/playlist-watch.js",
+    "readme": "extensions/playlist-watch/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "playlist",
+      "unavailable",
+      "greyed out",
+      "removed songs",
+      "notifications"
+    ]
   }
 ]
