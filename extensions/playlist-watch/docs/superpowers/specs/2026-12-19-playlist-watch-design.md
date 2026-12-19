@@ -27,6 +27,7 @@ Colored "last played" markers on playlists follow in a second PR. Not planned fo
 | Songs missing from a playlist | A separate, quiet list | Nothing says who removed them, and it's usually the user |
 | Storage | IndexedDB, one record per playlist, keyed by username | Snapshots are too big for `localStorage`, and accounts can share a computer |
 | Scheduling | Per playlist, by its own last check | An interrupted check picks up where it stopped |
+| Deleted playlists | Their record is dropped after a week out of the library | An incomplete library read would otherwise wipe their history |
 | Local files | Skipped | They read as unplayable on every computer that doesn't have them |
 
 ## Feasibility results

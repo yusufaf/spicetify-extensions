@@ -45,6 +45,12 @@ test("a gone song keeps its date, and loses it when it comes back", () => {
   assert.equal(snap(third, [song("a")], [], 4000).tracks[uri("a")].goneAt, null);
 });
 
+test("a gone song keeps its date when Spotify doesn't say whether it plays", () => {
+  const second = snap(snap(undefined, [song("a")]), [gone("a")], ["a"], 2000);
+  assert.equal(snap(second, [song("a", { isPlayable: undefined })], [], 3000).tracks[uri("a")].goneAt, 2000);
+  assert.equal(snap(undefined, [song("a", { isPlayable: undefined })]).tracks[uri("a")].goneAt, null);
+});
+
 test("a song added while already unavailable isn't a change", () => {
   const next = snap(snap(undefined, [song("a")]), [song("a"), gone("b")], ["b"], 2000);
   assert.equal(next.tracks[uri("b")].goneAt, 0);

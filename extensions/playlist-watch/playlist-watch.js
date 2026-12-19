@@ -140,6 +140,8 @@ const PW_REASON_BATCH = 50;
 const PW_NOT_IN_CATALOGUE = 4;
 /** Songs that left a playlist are listed this long. */
 const PW_MISSING_KEEP_MS = 90 * PW_DAY_MS;
+/** A playlist has to be out of the library this long before its record is dropped, in case the library was read incompletely. */
+const PW_DROP_AFTER_MS = 7 * PW_DAY_MS;
 /** Rows drawn per playlist in the report. */
 const PW_MAX_ROWS = 200;
 //#endregion
@@ -216,7 +218,7 @@ function pwNextSnapshot(prev, playlist, items, goneUris, now) {
     if (!pwIsWatched(item)) continue;
     const known = prev?.tracks[item.uri];
     let goneAt = null;
-    if (item.isPlayable === false) goneAt = known?.goneAt ?? (goneUris.has(item.uri) ? (known ? now : 0) : null);
+    if (item.isPlayable !== true) goneAt = known?.goneAt ?? (goneUris.has(item.uri) ? (known ? now : 0) : null);
     // Spotify can blank out the details of a song it removed, so the last known ones win over nothing.
     tracks[item.uri] = {
       name: item.name || known?.name || '',
@@ -417,15 +419,17 @@ async function pwFindGone(uris) {
   for (let i = 0; i < uris.length; i += PW_REASON_BATCH) {
     const batch = uris.slice(i, i + PW_REASON_BATCH);
     let unsubscribe;
+    let timer;
     try {
       const answers = await new Promise((resolve, reject) => {
-        setTimeout(() => reject(new Error('Spotify did not say why songs are unplayable')), PW_REASON_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error('Spotify did not say why songs are unplayable')), PW_REASON_TIMEOUT_MS);
         unsubscribe = Spicetify.Platform.PlayabilityAPI.subscribeToPlayability(batch, resolve);
       });
       for (const answer of answers) {
         if (answer && !answer.isPlayable && answer.playabilityRestriction === PW_NOT_IN_CATALOGUE) gone.add(answer.uri);
       }
     } finally {
+      clearTimeout(timer);
       unsubscribe?.();
     }
   }
@@ -474,32 +478,31 @@ async function pwRunCheck(everything) {
   pwWatchedCount = playlists.length;
   const snapshots = await pwLoadSnapshots(username);
 
-  // An empty library is more likely a failed read than a user who deleted every playlist.
-  if (own.length) {
-    const watched = new Set(playlists.map(({ uri }) => uri));
-    for (const uri of snapshots.keys()) {
-      if (!watched.has(uri)) await pwStore('readwrite', (store) => store.delete([username, uri]));
-    }
+  const now = Date.now();
+  const watched = new Set(playlists.map(({ uri }) => uri));
+  for (const { uri, scannedAt } of snapshots.values()) {
+    if (!watched.has(uri) && now - scannedAt > PW_DROP_AFTER_MS) await pwStore('readwrite', (store) => store.delete([username, uri]));
   }
 
-  const due = everything ? playlists : pwDue(playlists, snapshots, Date.now());
+  const due = everything ? playlists : pwDue(playlists, snapshots, now);
   pwProgress = { done: 0, total: due.length };
-  const result = { failed: 0, newlyGone: 0 };
+  let failed = 0;
+  const gone = new Set();
   for (const playlist of due) {
     pwOnProgress?.(false);
     try {
       const snapshot = await pwCheckPlaylist(playlist, snapshots.get(playlist.uri));
       await pwStore('readwrite', (store) => store.put(snapshot, [username, playlist.uri]));
-      result.newlyGone += pwChanges(snapshot).gone.length;
+      pwChanges(snapshot).gone.forEach((uri) => gone.add(uri));
     } catch (err) {
       // The old snapshot stays, so the playlist is still due and the next check compares against it.
-      result.failed++;
+      failed++;
       console.warn(`${PW_LOG} Couldn't check ${playlist.uri}`, err);
     }
     pwProgress.done++;
     await pwSleep(PW_PAUSE_MS);
   }
-  return result;
+  return { failed, newlyGone: gone.size };
 }
 
 /**
@@ -523,6 +526,7 @@ function pwStartCheck(everything) {
     })
     .finally(() => {
       pwCheck = null;
+      pwProgress = { done: 0, total: 0 };
       pwOnProgress?.(true);
     });
   return pwCheck;
@@ -633,7 +637,7 @@ function pwToggle(key, text) {
  * @returns {string}
  */
 function pwStatusText(snapshots) {
-  if (pwCheck) return pwProgress.total ? `Checking ${pwProgress.done + 1} of ${pwCount(pwProgress.total, 'playlist')}…` : 'Checking…';
+  if (pwCheck) return pwProgress.total ? `Checking ${Math.min(pwProgress.done + 1, pwProgress.total)} of ${pwCount(pwProgress.total, 'playlist')}…` : 'Checking…';
   if (!snapshots.length) return 'Nothing checked yet. The first check records what is in your playlists now, and later ones compare against it.';
   const last = Math.max(...snapshots.map((s) => s.scannedAt));
   return `Watching ${pwCount(snapshots.length, 'playlist')}. Last checked ${pwAgo(Date.now() - last)}.`;
@@ -657,12 +661,18 @@ function pwOpenReport() {
   const top = pwElement('div', 'pw-top');
   top.append(status, check);
   const lists = pwElement('div', 'pw-lists');
+  const clear = pwButton('Clear this list', async () => {
+    await pwClearMissing();
+    refresh();
+  });
 
   /** @type {Snapshot[]} */
   let snapshots = [];
   const refreshStatus = () => {
     status.textContent = pwStatusText(snapshots);
     check.disabled = Boolean(pwCheck);
+    // A running check would save the list it read before the clear.
+    clear.disabled = Boolean(pwCheck);
   };
   const section = (kind, title, hint) => {
     const groups = pwGroups(snapshots, kind);
@@ -685,12 +695,7 @@ function pwOpenReport() {
       ...section('gone', 'No longer on Spotify', 'Still in your playlist, but Spotify no longer has them in your country. Search may find another version.'),
       ...section('missing', 'No longer in a playlist', 'Left a playlist in the last 90 days, including songs you removed yourself.'),
     );
-    if (snapshots.some((s) => s.missing.length)) {
-      lists.append(pwButton('Clear this list', async () => {
-        await pwClearMissing();
-        refresh();
-      }));
-    }
+    if (snapshots.some((s) => s.missing.length)) lists.append(clear);
   };
 
   const body = pwElement('div', 'pw-body');

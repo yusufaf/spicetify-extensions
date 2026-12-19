@@ -27,10 +27,12 @@ Changes are simulated by editing a saved snapshot, never by editing a real playl
 - **T2:** After the first check: every own playlist plus Liked Songs has a record, every `goneAt` is null or 0, `missing` is empty, and no notification appeared.
 - **T3:** Compare one playlist's gone songs with Spotify: each is unplayable with restriction 4. No local files are listed.
 - **T4:** Set one gone song's `goneAt` to null and check again: one notification, and the song shows today's date at the top, in an open group.
+- **T4b:** Do the same for a song that is in two playlists: the notification says 1 song.
 - **T5:** Add a made-up song to a saved snapshot and check again: it appears under **No longer in a playlist**. **Clear this list** removes it and the window stays open.
 - **T6:** Turn off notifications and repeat T4: no notification.
 - **T7:** **Search** closes the window and opens the search page with the title and artists.
 - **T8:** Close the window during a check and open it again: the progress is still shown. Nothing is logged as an error.
 - **T9:** Make `PlaylistAPI.getContents` return one item too few: the playlist's record doesn't change and the failure is reported.
 - **T10:** Reload right after a check: the automatic check a minute later finds nothing due.
+- **T10b:** Add a record for a playlist that isn't in the library, last checked 8 days ago, and one checked 2 days ago: the next check drops only the first.
 - **T11:** Play music during a check: no stutter.
