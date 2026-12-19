@@ -25,7 +25,7 @@ Not in v1: import/export, several cuts in one track, different points per playli
 | Progress bar | Markers only, as decoration | Trimming keeps working if Spotify changes the bar |
 | Playback or drag | A drag gets ahead of the clock | A slow timer moves both equally, and a stall only leaves the position behind |
 | Previous button | A jump back to the first second is a restart | Spotify keeps the same `playbackId`, so it can't be told apart from a drag to 0:00 |
-| End point in the last 2 s | Ignored | A late skip would land on the track after next |
+| End point in the last 2 s | Rejected by the editor, ignored if stored | A late skip would land on the track after next |
 | Relinked tracks | Look up `item.uri`, then `metadata["save_track.uri"]` | The playing URI can differ from the row's |
 | Other devices | No trimming | Seeks and skips arrive too late to be exact |
 
