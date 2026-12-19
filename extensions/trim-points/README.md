@@ -48,6 +48,8 @@ Requires [Spicetify](https://spicetify.app/docs/getting-started), installed and 
 2. **Change or remove them**: Open the same window again. **Clear** removes the trim.
 3. **See them all**: Open your profile menu (top right) and choose **Trim Points** to edit or delete any trim and change the options.
 
+![Spotify's progress bar with two small markers, one at the start point and one at the end point](screenshots/progress-bar.png)
+
 ### Options
 
 | Option | Default | What it does |
@@ -59,7 +61,7 @@ Requires [Spicetify](https://spicetify.app/docs/getting-started), installed and 
 
 - Trims only apply while this computer is the one playing. Your phone and other devices play the full track.
 - You may hear up to about a second of a trimmed intro before Spotify jumps to the start point.
-- An end point in the last two seconds of a track is ignored, because skipping that late could skip the next track as well.
+- An end point can't be in the last two seconds of a track, because skipping that late could skip the next track as well.
 - Going all the way back to 0:00 counts as restarting the track, so it jumps to the start point. To hear a trimmed intro, drag to a second or later, or turn off **Apply trim points**.
 - Spotify treats the single and album versions of a song as different tracks, so each needs its own trim.
 

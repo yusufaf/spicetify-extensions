@@ -131,7 +131,7 @@ const TP_DRIFT_MS = 1000;
 /** Jumping back to within this much of the beginning restarts the track, as the Previous button does. */
 const TP_RESTART_MS = 1000;
 /** Seeks take up to about 1.2 s to show in the player state. */
-const TP_SEEK_SETTLE_MS = 1500;
+const TP_SETTLE_MS = 1500;
 //#endregion
 
 //#region State
@@ -140,9 +140,10 @@ let tpConfig = { ...TP_DEFAULT_CONFIG };
 /**
  * The playback being watched. `prev` is null until its first settled position is seen, and
  * `at` (when that was) is null after a pause.
- * @type {{id: string|null, prev: number|null, at: number|null, holdUntil: number, done: boolean}}
+ * Nothing is decided before `holdUntil`, so a seek or skip can take effect first.
+ * @type {{id: string|null, prev: number|null, at: number|null, holdUntil: number}}
  */
-let tpPlay = { id: null, prev: null, at: null, holdUntil: 0, done: false };
+let tpPlay = { id: null, prev: null, at: null, holdUntil: 0 };
 let tpLastError = null;
 //#endregion
 
@@ -175,7 +176,7 @@ function tpNextAction({ prev, pos, elapsed, trim, repeatOne }) {
 }
 
 /**
- * Parses "1:23", "83", "1:02:03" or "1:23.5" to milliseconds.
+ * Parses "1:23", "83", "1:02:03" or "1:23.5" to milliseconds, in the tenths tpFormatTime shows.
  * @param {string} text
  * @returns {number|null} null when it isn't a time.
  */
@@ -185,7 +186,7 @@ function tpParseTime(text) {
   const [, hours, minutes, seconds] = match;
   if (minutes !== undefined && Number(seconds) >= 60) return null;
   if (hours !== undefined && Number(minutes) >= 60) return null;
-  return Math.round(((Number(hours || 0) * 60 + Number(minutes || 0)) * 60 + Number(seconds)) * 1000);
+  return Math.round(((Number(hours || 0) * 60 + Number(minutes || 0)) * 60 + Number(seconds)) * 10) * 100;
 }
 
 /**
@@ -215,6 +216,7 @@ function tpFormatTime(ms) {
 function tpTrimProblem(start, end, duration) {
   if (duration && start >= duration) return `The start must be before the track ends (${tpFormatTime(duration)}).`;
   if (duration && end !== null && end > duration) return `The end can't be after the track ends (${tpFormatTime(duration)}).`;
+  if (duration && end !== null && end > duration - TP_END_GUARD_MS) return 'An end in the last 2 seconds has no effect. Leave it empty to play to the end.';
   if (end !== null && end - start < 1000) return 'The end must be at least a second after the start.';
   return null;
 }
@@ -355,29 +357,32 @@ function tpStep() {
   if (!item || state.isPaused) return;
 
   if (state.playbackId !== tpPlay.id) {
-    tpPlay = { id: state.playbackId, prev: null, at: null, holdUntil: 0, done: false };
+    tpPlay = { id: state.playbackId, prev: null, at: null, holdUntil: 0 };
     tpRenderMarkers();
   }
   // Positions are unreliable while buffering: a seek during a repeat-one loop can report 0.
   const now = performance.now();
-  if (!tpConfig.enabled || tpPlay.done || state.isBuffering || now < tpPlay.holdUntil || !tpIsLocalPlayback()) return;
+  if (state.isBuffering || now < tpPlay.holdUntil) return;
 
   const pos = Spicetify.Player.getProgress();
   const { prev, at } = tpPlay;
   tpPlay.prev = pos;
   tpPlay.at = now;
+  // Checked after recording the position, so turning trimming on mid-track doesn't act on an old one.
+  if (!tpConfig.enabled || !tpIsLocalPlayback()) return;
   const trim = tpEffectiveTrim(tpFindTrim(tpData.trims, item), Spicetify.Player.getDuration());
   if (!trim) return;
+  // Spotify can draw the bar late, or redraw it without the markers.
+  if (tpConfig.showMarkers && !document.querySelector('.tp-marker')) tpRenderMarkers();
 
   const elapsed = at === null ? 0 : now - at;
   const action = tpNextAction({ prev, pos, elapsed, trim, repeatOne: Spicetify.Player.getRepeat() === 2 });
+  if (action === 'none') return;
+  tpPlay.holdUntil = now + TP_SETTLE_MS;
   if (action === 'seek') {
-    tpPlay.holdUntil = now + TP_SEEK_SETTLE_MS;
     tpPlay.prev = trim.start;
     player.seekTo(trim.start);
-  } else if (action === 'next') {
-    // Once per playback, so a slow skip can't turn into two.
-    tpPlay.done = true;
+  } else {
     player.skipToNext();
   }
 }
@@ -577,7 +582,7 @@ async function tpOpenEditor(uri, onDone) {
     error.textContent = '';
   });
   root.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && event.target.matches('input')) save();
+    if (event.key === 'Enter' && !event.isComposing && event.target.matches('input')) save();
   });
   root.append(track, start.row, end.row, error, actions);
   Spicetify.PopupModal.display({ title: 'Trim points', content: root });

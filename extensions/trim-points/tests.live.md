@@ -30,8 +30,9 @@ Snapshot the `trim-points-*` keys, volume, repeat, shuffle, and the playing trac
 - **T6:** Pause and resume inside the trim, and toggle shuffle and repeat: nothing jumps. Pause about 0.5 s before the end point (a pause takes about 0.35 s to apply) and resume: it still skips. Pause, drag past the end point, and resume: it keeps playing.
 - **T6b:** Press Previous in the middle of the trim: the track restarts at the start point.
 - **T7:** Turn off **Apply trim points**: the track plays untouched and the markers disappear.
-- **T8:** Markers sit at the right spots on the progress bar and change with the track. Screenshot.
-- **T9:** Editor rejects `abc`, an end before the start, and a start past the track's end, with a message for each.
+- **T7b:** With trimming off, play past the end point, then turn it on: the track keeps playing.
+- **T8:** Markers sit at the right spots on the progress bar and change with the track. Remove them from the DOM during playback: they come back. Screenshot.
+- **T9:** Editor rejects `abc`, an end before the start, an end in the last 2 seconds, and a start past the track's end, with a message for each.
 - **T10:** Save with both fields empty on a trimmed track: the trim is removed.
 - **T11:** Settings list: **Edit** opens the editor and returns to settings after saving; **Delete** removes the row and the window stays open.
 - **T12:** Load the file a second time: the console says another copy is already running, and end points still skip one track.

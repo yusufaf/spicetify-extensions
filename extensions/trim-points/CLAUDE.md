@@ -35,7 +35,7 @@ Key invariants:
 - **No progress events fire while paused.** `tpOnPlayPause` clears `tpPlay.at`, so the length of a pause can't pass for playing time.
 - **A jump back to the first second is a restart.** The Previous button restarts a track without a new `playbackId`.
 - **Clicks in the settings list stop at the list.** `PopupModal` closes on a click whose target is outside it, and a deleted row's button is by then.
-- **At most one skip per playback** (`tpPlay.done`), so a slow skip can't turn into two.
+- **Nothing is decided for 1.5 s after a seek or skip** (`tpPlay.holdUntil`), so a slow skip can't turn into two.
 - **Markers are decoration.** Nothing in Playback may depend on the progress bar's DOM.
 - **Persistence is `Spicetify.LocalStorage` only**, keys `trim-points-data` and `trim-points-config`. Names, artists and durations in a trim are display caches.
 

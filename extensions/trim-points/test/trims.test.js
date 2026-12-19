@@ -7,6 +7,7 @@ test("reads the ways people write a time", () => {
   assert.equal(tpParseTime(" 83 "), 83_000);
   assert.equal(tpParseTime("0:05"), 5_000);
   assert.equal(tpParseTime("1:23.5"), 83_500);
+  assert.equal(tpParseTime("1:23.456"), 83_500);
   assert.equal(tpParseTime("1:02:03"), 3_723_000);
   assert.equal(tpParseTime("90:00"), 5_400_000);
 });
@@ -29,6 +30,8 @@ test("explains points that can't work", () => {
   assert.equal(tpTrimProblem(30_000, 60_000, 0), null);
   assert.match(tpTrimProblem(200_000, null, 200_000), /start must be before/);
   assert.match(tpTrimProblem(0, 200_001, 200_000), /end can't be after/);
+  assert.match(tpTrimProblem(0, 198_500, 200_000), /last 2 seconds/);
+  assert.equal(tpTrimProblem(0, 198_000, 200_000), null);
   assert.match(tpTrimProblem(60_000, 60_500, 200_000), /at least a second/);
 });
 
