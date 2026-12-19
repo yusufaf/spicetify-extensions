@@ -1200,6 +1200,9 @@ function saOpenSettings() {
 
   const table = document.createElement('div');
   table.className = 'sa-editor-list';
+  table.tabIndex = -1;
+  // PopupModal closes on clicks outside it, and a button whose row was just deleted counts as outside.
+  table.addEventListener('click', (event) => event.stopPropagation());
   const renderTable = () => {
     table.replaceChildren();
     const entries = Object.entries(saData.mappings).sort(([, a], [, b]) => a.name.localeCompare(b.name));
@@ -1209,7 +1212,7 @@ function saOpenSettings() {
       empty.textContent = 'No mappings yet. Right-click an artist, song, show or episode and choose a Smart Add option.';
       table.append(empty);
     }
-    for (const [uri, mapping] of entries) {
+    for (const [index, [uri, mapping]] of entries.entries()) {
       const row = document.createElement('div');
       row.className = 'sa-mapping';
       const name = document.createElement('span');
@@ -1231,6 +1234,9 @@ function saOpenSettings() {
       remove.addEventListener('click', () => {
         saRemoveMapping(uri);
         renderTable();
+        // Deleting the row also drops the focus, so move it to the next one.
+        const rows = table.querySelectorAll('.sa-mapping');
+        (rows[Math.min(index, rows.length - 1)]?.lastElementChild ?? table).focus();
       });
       row.append(name, meta, edit, remove);
       table.append(row);

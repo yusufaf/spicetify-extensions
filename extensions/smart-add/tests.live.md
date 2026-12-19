@@ -42,3 +42,4 @@ The "+" on a row or in the now-playing bar only opens the modal when the item is
 - **T13:** Click a Suggested row, then click that playlist's native row: the native click does nothing (no pending removal on Done).
 - **T14:** Create a playlist, map it, and open the modal within 30 s: the new playlist is suggested and the mapping survives.
 - **T15:** Import a file that isn't a Smart Add export: error toast, mappings unchanged.
+- **T16:** Delete a mapping in the settings with the mouse, then another with Enter: the window stays open and the focus moves to the next row's Delete button. After the last one the window shows "No mappings yet".
