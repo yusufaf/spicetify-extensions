@@ -1,7 +1,7 @@
 // NAME: Trim Points
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 0.0.0
+// VERSION: 0.1.0
 // x-release-please-end-version
 // DESCRIPTION: Save a start and end point for any track, and Spotify skips the rest every time it plays
 
@@ -24,7 +24,7 @@ const EXT = {
   name: 'Trim Points',
   slug: 'trim-points',
   // x-release-please-start-version
-  version: '0.0.0',
+  version: '0.1.0',
   // x-release-please-end-version
   footerPrefix: 'tp-settings',
 };
