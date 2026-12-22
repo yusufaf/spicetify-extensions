@@ -4,7 +4,7 @@
 **Documentation:** https://spicetify.yusufaf.dev/local-files-plus/
 <!-- site:skip-end -->
 
-[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Flocal-files-plus%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Flocal-files-plus%27%5D&prefix=v&label=release&color=blue)](https://spicetify.yusufaf.dev/local-files-plus/changelog/)
 
 A [Spicetify](https://spicetify.app/) extension that reads the real tag metadata off
 your local audio files — artist, album artist, year, genre, bitrate/quality, and more

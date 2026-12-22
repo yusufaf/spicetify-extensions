@@ -4,7 +4,7 @@
 **Documentation:** https://spicetify.yusufaf.dev/trim-points/
 <!-- site:skip-end -->
 
-[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Ftrim-points%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Ftrim-points%27%5D&prefix=v&label=release&color=blue)](https://spicetify.yusufaf.dev/trim-points/changelog/)
 
 Save a start and end point for any track, and Spotify skips the rest every time it plays. Useful for long intros, skits, hidden tracks after ten minutes of silence, and outros that never end.
 

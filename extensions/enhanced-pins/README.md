@@ -4,7 +4,7 @@
 **Documentation:** https://spicetify.yusufaf.dev/enhanced-pins/
 <!-- site:skip-end -->
 
-[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fenhanced-pins%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fenhanced-pins%27%5D&prefix=v&label=release&color=blue)](https://spicetify.yusufaf.dev/enhanced-pins/changelog/)
 
 Pin as many playlists, albums, podcasts and audiobooks as you want, plus Liked Songs, Your Episodes and Local Files, in their own section at the top of Spotify's sidebar.
 
