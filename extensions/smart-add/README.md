@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/smart-add/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fsmart-add%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 Map artists and podcast shows to playlists, and Spotify's **Add to playlist** menu shows those playlists first. Map Drake to your Rap and R&B playlists once, and every Drake song after that is one click from both.
 
 ![The Add to playlist menu with a Smart Add "Suggested" section at the top: Rap and Cloud Rap under Xavier Wulf, with Cloud Rap ticked because the song is already in it, and Late Night under BONES](preview.png)

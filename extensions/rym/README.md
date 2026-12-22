@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/rym/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Frym%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 Quick access to RateYourMusic album pages directly from Spotify.
 
 ![RYM card in the Now Playing sidebar under the album art, with album, artist and search links](now-playing.png)

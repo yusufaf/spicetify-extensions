@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/album-shuffle/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Falbum-shuffle%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 Spotify can only shuffle songs. Album Shuffle puts the albums in random order instead, and plays each one from its first song to its last.
 
 ![Spotify's queue during an album shuffle: the songs of one album in order, followed by the songs of the next](preview.png)

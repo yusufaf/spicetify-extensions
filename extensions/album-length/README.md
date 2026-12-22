@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/album-length/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Falbum-length%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 A [Spicetify](https://spicetify.app/) extension that surfaces the length of each track's source album / EP inline in playlists, Liked Songs, and the Queue — so you can see at a glance how long the whole project is without clicking into the album.
 
 ![A playlist with each track's album length under the album name](album-inline.png)

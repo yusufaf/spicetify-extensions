@@ -4,10 +4,9 @@
 **Documentation:** https://spicetify.yusufaf.dev/enhanced-folders/
 <!-- site:skip-end -->
 
-Add custom images, descriptions, and inline rename to Spotify playlist folders — the metadata Spotify never exposed natively.
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fenhanced-folders%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
 
-[![Release](https://img.shields.io/github/v/release/yusufaf/spicetify-extensions?sort=semver&filter=enhanced-folders-*)](https://github.com/yusufaf/spicetify-extensions/releases?q=enhanced-folders&expanded=true)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../../LICENSE)
+Add custom images, descriptions, and inline rename to Spotify playlist folders — the metadata Spotify never exposed natively.
 
 ![Six playlist folders in the Your Library sidebar, each showing a custom cover image instead of the default folder icon](preview.png)
 

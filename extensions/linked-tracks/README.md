@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/linked-tracks/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Flinked-tracks%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 Some songs belong together: an intro and its song, or two tracks that run into each other. Link them in a playlist, and shuffle plays them one after the other, in order.
 
 ![The Linked Tracks window with two groups of linked songs, each with buttons to reorder and unlink](preview.png)

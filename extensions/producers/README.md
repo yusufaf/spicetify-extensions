@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/producers/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fproducers%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 A [Spicetify](https://spicetify.app/) extension that shows who produced each track, right in the tracklist on album and playlist pages. The data comes from Spotify's own credits, so there's no API key or account to set up.
 
 ![A Producers column on an album page](producers-album.png)

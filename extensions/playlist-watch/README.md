@@ -4,6 +4,8 @@
 **Documentation:** https://spicetify.yusufaf.dev/playlist-watch/
 <!-- site:skip-end -->
 
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fyusufaf%2Fspicetify-extensions%2Fmain%2F.release-please-manifest.json&query=%24%5B%27extensions%2Fplaylist-watch%27%5D&prefix=v&label=release&color=blue)](CHANGELOG.md)
+
 Songs leave Spotify all the time, and your playlists get shorter without a word. Playlist Watch remembers what was in them, tells you when a song disappears, and helps you find another version.
 
 ![The Playlist Watch window, listing songs that are no longer on Spotify under the playlist they are in, each with a Search button](preview.png)
