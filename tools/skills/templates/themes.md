@@ -3,17 +3,19 @@
 Copy this file to the root of your extension repo. The `spicetify-theme-matrix` skill reads
 the `json theme-matrix` block below. Everything outside the block is notes for humans.
 
-Add `.theme-matrix/` to the repo's `.gitignore`: each run writes its report and
+Make sure git ignores `.theme-matrix/`: each run writes its report and
 screenshots there.
 
 Readiness predicates default to the one in `screenshots.md` (`## Readiness predicate`).
-Set `ready` on a surface only when it needs something different.
+Set `ready` on a surface when it needs something different, or when that section holds more
+than one expression.
 
 ```json theme-matrix
 {
   "name": "My Extension",
   "extensionFile": "my-extension.js",
   "consoleFilter": "[My Extension]",
+  "viewport": { "width": 1440, "height": 900 },
 
   "surfaces": {
     "album": {
@@ -49,9 +51,13 @@ Set `ready` on a surface only when it needs something different.
 |---|---|
 | `extensionFile` | Console errors whose stack runs through this file count against the extension |
 | `consoleFilter` | Errors containing this text also count (for errors logged without a useful stack) |
+| `viewport` | Window size held for the whole sweep. Without it, cells use the window's own size |
+| `schemes` | Theme id → scheme names to sweep, instead of the default first, lightest and darkest |
 | `surfaces.<k>.path` | `Spicetify.Platform.History.push` target. **Public** albums and playlists only: every cell is screenshotted |
 | `surfaces.<k>.click` | Real mouse clicks before waiting, e.g. to open a modal. `{selector, text?, index?}` |
 | `surfaces.<k>.shot` | **Required.** Selector to clip the screenshot to (`pad`, default 8px). There is no full-viewport fallback, because that would capture your library sidebar |
+| `surfaces.<k>.shotCount` | Clip to the first N visible matches of `shot` as a group. Refuses if anything covers them. `pad` defaults to 0 here |
+| `surfaces.<k>.scale` | Pixel density of the picture (default 1). Use 2 for images you publish |
 | `elements[].kind` | `text`: contrast ≥ 4.5 (3 for large text). `icon`: SVG fill/stroke, contrast ≥ 3 |
 | `elements[].min` | Required match count (default 1). Fewer means the theme broke the anchor |
 | `elements[].sample` | How many matches to probe (default 3) |

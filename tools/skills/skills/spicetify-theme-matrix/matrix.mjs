@@ -31,12 +31,14 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { clipAround, clipProblem, predicateError, wrapPredicate } from './capture.mjs';
 
 const PORT = process.env.CDP_PORT || '9222';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(HERE, '.theme-cache');
 const THEMES_FILE = join(HERE, 'themes.json');
 const SHOOT = join(HERE, '..', 'spicetify-screenshots', 'shoot.mjs');
+const SHOOT_STATE = join(dirname(SHOOT), '.shoot-state.json');
 const BLACKLIST = 'https://raw.githubusercontent.com/spicetify/marketplace/main/resources/blacklist.json';
 const GH_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 const argv = process.argv.slice(2);
@@ -345,7 +347,7 @@ const pollUntil = async (conn, predicate, timeoutMs) => {
   const started = Date.now();
   for (;;) {
     let ok = false;
-    try { ok = Boolean(await evaluate(conn, `(() => (${predicate}))()`)); } catch { /* not ready */ }
+    try { ok = Boolean(await evaluate(conn, wrapPredicate(predicate))); } catch { /* not ready */ }
     if (ok) return Date.now() - started;
     if (Date.now() - started > timeoutMs) throw new Error(`predicate never became true within ${timeoutMs}ms: ${predicate}`);
     await sleep(250);
@@ -363,9 +365,9 @@ async function navigate(conn, path) {
   await pollUntil(conn, `(Spicetify.Platform.History.location?.pathname || '').includes(${JSON.stringify(path)})`, 10000);
 }
 
-// --allow-theme on every call: a leftover `stock` state would strip the theme under test.
-function shoot(args) {
-  const r = spawnSync(process.execPath, [SHOOT, ...args, '--allow-theme'], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
+// --allow-theme by default: a leftover `stock` state would strip the theme under test.
+function shoot(args, { allowTheme = true } = {}) {
+  const r = spawnSync(process.execPath, [SHOOT, ...args, ...(allowTheme ? ['--allow-theme'] : [])], { encoding: 'utf8', env: { ...process.env, CDP_PORT: PORT } });
   return { ok: r.status === 0, out: (r.stdout + r.stderr).trim() };
 }
 
@@ -394,6 +396,8 @@ function pageStrip() {
     removed.push(el.tagName.toLowerCase() + (el.getAttribute('href') ? `[href=${el.getAttribute('href')}]` : '.' + el.className.split(' ').join('.')));
     el.remove();
   }
+  // Emptied, not removed: Marketplace expects to find this tag.
+  for (const el of document.querySelectorAll('style.marketplaceSnippets')) el.textContent = '';
   return removed;
 }
 
@@ -406,6 +410,12 @@ function pageLateMarketplaceCss() {
     el.remove();
   }
   return removed;
+}
+
+// Marketplace re-injects its CSS on a timer and on song change, so it can return
+// between applying a theme and capturing it.
+function pageMarketplaceCssBack() {
+  return [...document.querySelectorAll('style.marketplaceCSS, style.marketplaceSnippets')].some(el => el.textContent.trim());
 }
 
 function pageStyle(cls, css) {
@@ -558,6 +568,121 @@ function probe(selector, kind, sample) {
   return { count: all.length, items };
 }
 
+// ----------------------------------------------------------- row-group capture
+
+function pageScrollToRows(selector, count) {
+  const rows = [...document.querySelectorAll(selector)].filter(el => el.getBoundingClientRect().height > 0).slice(0, count);
+  rows[Math.floor((rows.length - 1) / 2)]?.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
+// Everything clipProblem needs, measured in one go so nothing moves in between.
+function pageRowScene(selector, count) {
+  const box = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+  const name = n => n.tagName.toLowerCase()
+    + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/).join('.') : '');
+  const shown = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const els = [...document.querySelectorAll(selector)]
+    .filter(el => { const b = box(el); return b.width > 0 && b.height > 0 && shown(el); })
+    .slice(0, count);
+  const rows = els.map(box);
+  const scene = { rows, container: { x: 0, y: 0, width: innerWidth, height: innerHeight }, strays: [], overlays: [] };
+  if (!els.length) return scene;
+
+  for (let n = els[0].parentElement; n; n = n.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(n).overflowY)) continue;
+    const c = box(n), o = scene.container;
+    const x = Math.max(c.x, o.x), y = Math.max(c.y, o.y);
+    scene.container = {
+      x, y,
+      width: Math.min(c.x + c.width, o.x + o.width) - x,
+      height: Math.min(c.y + c.height, o.y + o.height) - y,
+    };
+  }
+
+  const inRow = el => els.some(row => row.contains(el));
+  const behindRows = el => els.every(row => el.contains(row));
+
+  const x0 = Math.min(...rows.map(r => r.x)), x1 = Math.max(...rows.map(r => r.x + r.width));
+  const y0 = Math.min(...rows.map(r => r.y)), y1 = Math.max(...rows.map(r => r.y + r.height));
+  const COLS = 24, STEP = 8;
+  for (let y = y0 + 2; y < y1 - 1; y += STEP) {
+    for (let i = 0; i <= COLS; i++) {
+      const x = x0 + 2 + (x1 - x0 - 4) * i / COLS;
+      const hit = document.elementFromPoint(x, y);
+      // A container is fine in the gaps. On top of a row it means something the
+      // container draws, such as body::after, covers that row.
+      const onRow = rows.some(b => x > b.x + 1 && x < b.x + b.width - 1 && y > b.y + 1 && y < b.y + b.height - 1);
+      if (!hit) scene.strays.push('nothing (off-screen)');
+      else if (!inRow(hit) && (onRow || !behindRows(hit))) scene.strays.push(name(hit));
+    }
+  }
+
+  // Themes also put fixed layers behind the page. Hit-testing knows the stacking
+  // order, once the layer is made to take part in it.
+  const onTop = el => {
+    const b = box(el);
+    const left = Math.max(b.x, x0), top = Math.max(b.y, y0);
+    const width = Math.min(b.x + b.width, x1) - left, height = Math.min(b.y + b.height, y1) - top;
+    if (width <= 0 || height <= 0) return true; // beside the rows: the clip's padding may still reach it
+    const prev = el.style.getPropertyValue('pointer-events');
+    const prio = el.style.getPropertyPriority('pointer-events');
+    el.style.setProperty('pointer-events', 'auto', 'important');
+    let hit = false;
+    for (let i = 1; i < 20 && !hit; i += 2) {
+      for (let j = 1; j < 20 && !hit; j += 2) hit = el.contains(document.elementFromPoint(left + width * i / 20, top + height * j / 20));
+    }
+    el.style.setProperty('pointer-events', prev, prio);
+    return hit;
+  };
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el);
+    if (!/fixed|sticky/.test(cs.position) || inRow(el) || behindRows(el) || !shown(el) || !onTop(el)) continue;
+    scene.overlays.push({
+      name: name(el),
+      ...box(el),
+      background: cs.backgroundColor,
+      hasContent: cs.backgroundImage !== 'none' || cs.backdropFilter !== 'none' || el.textContent.trim() !== ''
+        || el.querySelector('*') !== null || el.matches('img, svg, canvas, video, iframe'),
+    });
+  }
+  return scene;
+}
+
+// Captured on this connection, not through shoot.mjs: its separate process would
+// leave time for the page to move between the safety check and the picture.
+async function captureRows(conn, file, s) {
+  await call(conn, pageScrollToRows, s.shot, s.shotCount);
+  let last = null;
+  for (let i = 0; i < 20; i++) {
+    await sleep(150);
+    const now = JSON.stringify((await call(conn, pageRowScene, s.shot, s.shotCount)).rows);
+    if (now === last) break;
+    last = now;
+  }
+  const pad = s.pad ?? 0;
+  const scene = await call(conn, pageRowScene, s.shot, s.shotCount);
+  const problem = clipProblem({ ...scene, count: s.shotCount, pad });
+  if (problem) throw new Error(`refusing to capture: ${problem}`);
+  const r = await conn.send('Page.captureScreenshot', {
+    format: 'png', captureBeyondViewport: false, clip: { ...clipAround(scene.rows, pad), scale: s.scale ?? 1 },
+  });
+  if (!r.result?.data) throw new Error('capture returned no data');
+  writeFileSync(file, Buffer.from(r.result.data, 'base64'));
+}
+
+// ------------------------------------------------------------------ viewport
+
+// An override belongs to a CDP session, and shoot.mjs opens its own for every
+// command. Whatever that does to ours, checks and pictures must see one size.
+async function holdViewport(conn, viewport) {
+  if (!viewport) return;
+  const size = `innerWidth === ${viewport.width} && innerHeight === ${viewport.height}`;
+  if (await evaluate(conn, size)) return;
+  await conn.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 0, mobile: false });
+  await pollUntil(conn, size, 5000);
+  await sleep(500);
+}
+
 // ---------------------------------------------------------------- applying
 
 const BASELINE_HINT = 'The sweep needs a client with no theme JS running.';
@@ -681,13 +806,18 @@ function loadSpec(repo) {
   for (const [k, s] of Object.entries(spec.surfaces)) {
     if (!s.path?.startsWith('/')) throw new Error(`${file}: surface "${k}" needs a "path" starting with "/"`);
     if (!s.shot) throw new Error(`${file}: surface "${k}" needs a "shot" selector (shots are always clipped)`);
+    if (s.shotCount !== undefined && !(Number.isInteger(s.shotCount) && s.shotCount > 0)) throw new Error(`${file}: surface "${k}": shotCount must be a positive integer`);
     s.ready ??= defaultReady ?? 'true';
+    const bad = predicateError(s.ready);
+    if (bad) throw new Error(`${file}: surface "${k}": readiness predicate is not one expression (${bad}). Set "ready" on the surface`);
   }
   for (const e of spec.elements) {
     if (!spec.surfaces[e.surface]) throw new Error(`${file}: element ${e.selector} names unknown surface "${e.surface}"`);
     e.kind ??= 'text';
     e.label ??= `${e.selector} @${e.surface}`;
   }
+  if (spec.viewport && !(spec.viewport.width > 0 && spec.viewport.height > 0)) throw new Error(`${file}: "viewport" needs width and height`);
+  spec.schemes ??= {};
   spec.skip ??= {};
   spec.add ??= [];
   // Spec entries name their own hashes, and a cache hit is trusted as-is, so a
@@ -776,6 +906,7 @@ async function runCell(conn, spec, prepared, ctx) {
     const els = spec.elements.filter(e => e.surface === sk);
     let notReady = null;
     try {
+      await holdViewport(conn, spec.viewport);
       await navigate(conn, s.path);
       for (const c of s.click || []) {
         const o = typeof c === 'string' ? { selector: c } : c;
@@ -794,6 +925,10 @@ async function runCell(conn, spec, prepared, ctx) {
         continue;
       }
       let probed;
+      await holdViewport(conn, spec.viewport);
+      // The surface can be ready before the extension has started drawing on it.
+      // Running out of time is not an error here: the check below reports it.
+      await pollUntil(conn, `document.querySelectorAll(${JSON.stringify(el.selector)}).length >= ${el.min ?? 1}`, 10000).catch(() => {});
       try { probed = await settledProbe(conn, el.selector, el.kind, el.sample ?? 3); }
       catch (e) {
         cell.elements[el.label] = { status: 'fail', reasons: [`probe error: ${e.message}`], warnings: [] };
@@ -809,12 +944,28 @@ async function runCell(conn, spec, prepared, ctx) {
       cell.elements[el.label] = judge(el, probed, verified);
     }
 
+    if (notReady) continue;
+
     // Always clipped: a full-viewport shot carries the user's library sidebar
     // and now-playing bar into a report that may get shared.
     const file = `${slug(cell.theme)}--${slug(cell.scheme ?? 'default') || 'default'}--${slug(sk)}.png`;
-    const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8)]);
-    if (shot.ok) cell.shots[sk] = file;
-    else cell.shotErrors = { ...cell.shotErrors, [sk]: shot.out.split('\n').pop() };
+    try {
+      await holdViewport(conn, spec.viewport);
+      if (await call(conn, pageMarketplaceCssBack)) throw new Error('Marketplace re-injected its theme; set Marketplace to no theme and re-run');
+      if (!prepared) {
+        const stock = shoot(['check-stock'], { allowTheme: false });
+        if (!stock.ok) throw new Error(stock.out.split('\n').pop());
+        await holdViewport(conn, spec.viewport);
+      }
+      if (s.shotCount) await captureRows(conn, join(ctx.out, file), s);
+      else {
+        const shot = shoot(['shot', join(ctx.out, file), '--selector', s.shot, '--pad', String(s.pad ?? 8), '--scale', String(s.scale ?? 1)]);
+        if (!shot.ok) throw new Error(shot.out.split('\n').pop());
+      }
+      cell.shots[sk] = file;
+    } catch (e) {
+      cell.shotErrors = { ...cell.shotErrors, [sk]: e.message };
+    }
   }
 
   // Exceptions from async work land after the checks; collect what has arrived.
@@ -909,6 +1060,13 @@ img{width:100%;display:block}figcaption{padding:6px 8px}small{color:#aaa}
 
 // ---------------------------------------------------------------------- run
 
+// The first "version: 1.2.3" in the extension file, whichever way it is written.
+function extensionVersion(repo, spec) {
+  const file = spec.extensionFile && join(repo, spec.extensionFile);
+  if (!file || !existsSync(file)) return null;
+  return readFileSync(file, 'utf8').match(/\bversion\b\W{1,4}(\d+\.\d+\.\d+)/i)?.[1] ?? null;
+}
+
 async function run(conn, repo, spec) {
   if (!existsSync(SHOOT)) throw new Error(`${SHOOT} not found. Install the spicetify-screenshots skill next to this one.`);
 
@@ -932,16 +1090,23 @@ async function run(conn, repo, spec) {
       + 'reviewed through "add"/"refresh". Read their scripts, then re-run with --allow-spec-themes.');
   }
 
+  for (const id of Object.keys(spec.schemes)) if (!pool.some(t => t.id === id)) throw new Error(`themes.md: "schemes" names unknown theme "${id}"`);
+  if (spec.viewport && existsSync(SHOOT_STATE) && JSON.parse(readFileSync(SHOOT_STATE, 'utf8')).viewport) {
+    throw new Error('shoot.mjs still holds a viewport, which would fight the one in themes.md. Run "node shoot.mjs reset-viewport" first');
+  }
+
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const out = resolve(flag('--out') || join(repo, '.theme-matrix', stamp));
   mkdirSync(out, { recursive: true });
-  const gitignore = join(repo, '.gitignore');
-  if (out.startsWith(join(repo, '.theme-matrix')) && !(existsSync(gitignore) && /\.theme-matrix/.test(readFileSync(gitignore, 'utf8')))) {
-    console.warn('WARNING: .theme-matrix/ is not in the extension repo\'s .gitignore');
+  if (out.startsWith(join(repo, '.theme-matrix')) && spawnSync('git', ['-C', repo, 'check-ignore', '-q', out]).status === 1) {
+    console.warn('WARNING: .theme-matrix/ is not ignored by git');
   }
 
   const report = {
     extension: spec.name || repo.split(/[\\/]/).pop(),
+    extensionVersion: extensionVersion(repo, spec),
+    spotifyVersion: await evaluate(conn, 'Spicetify.Platform?.version ?? null'),
+    viewport: spec.viewport ?? null,
     started: new Date().toISOString(),
     themes: themes.map(t => ({ id: t.id, name: t.name, repo: t.repo, pinned: t.pinned })),
     skipped: Object.entries(spec.skip).map(([id, why]) => ({ id, why })),
@@ -955,8 +1120,10 @@ async function run(conn, repo, spec) {
   // client is touched rather than halfway through the sweep.
   const plan = [];
   for (const t of themes) {
-    const { names, schemes } = await schemesFor(t, all);
-    const lums = Object.values(schemes).map(mainLuminance).filter(l => l !== null);
+    const found = await schemesFor(t, all);
+    const { schemes } = found;
+    const names = all ? found.names : spec.schemes[t.id] ?? found.names;
+    const lums = names.map(n => schemes[n] ?? {}).map(mainLuminance).filter(l => l !== null);
     if (t.schemes && !lums.length) {
       report.notes.push(`${t.id} sets no background in color.ini (its theme.js colours the UI); only its first section was swept`);
     } else if (t.schemes && Math.max(...lums) < LIGHT_THRESHOLD) {
@@ -986,6 +1153,10 @@ async function run(conn, repo, spec) {
       report.cells.push(cell);
       ctx.prev = cell;
       console.log(cell.status === 'error' ? `ERROR ${cell.error}` : cell.status);
+      for (const [sk, why] of Object.entries(cell.shotErrors ?? {})) {
+        console.log(`    no image of ${sk}: ${why}`);
+        report.notes.push(`no image: ${label}, ${sk}: ${why}`);
+      }
       writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2));
       // A failure with no theme at all is the extension's bug, and would make
       // every themed cell fail for the same reason.
@@ -1001,6 +1172,7 @@ async function run(conn, repo, spec) {
 
   ctx.errors = null;
   let restored = null, restoreError = null;
+  if (spec.viewport) await conn.send('Emulation.clearDeviceMetricsOverride');
   try { restored = await restore(conn, ctx.snapshot); } catch (e) { restoreError = e; }
   if (restored && ctx.prev) ctx.prev.storageWrites = reportableWrites(restored.reverted);
   if (restored && pendingInject) rmSync(STORAGE_SNAPSHOT);
