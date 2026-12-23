@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { EXTENSIONS, GITHUB_OWNER, GITHUB_REPO, GUIDES_DIR } from '../src/data/extensions.mjs'
 import { checkSlugs } from '../src/lib/checkSlugs.mjs'
 import { imageSize, ogImageHead } from '../src/lib/ogImage.mjs'
+import { themeGallery } from '../src/lib/themeGallery.mjs'
 import { transformReadme } from '../src/lib/transformReadme.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -58,6 +59,10 @@ async function syncExtension({ slug, order }) {
     const preview = manifest.preview ? (/^https?:\/\//.test(manifest.preview) ? manifest.preview : rawUrl(manifest.preview)) : null
     const head = ogImageHead(preview, await previewSize(manifest.preview))
 
+    // Only extensions that have been through a theme sweep have one.
+    const previews = await readOptional(`site/src/data/previews/${slug}.json`)
+    const themesLink = previews ? `\n\n## Themes\n\nSee how ${manifest.name} looks [with popular Spicetify themes](/${slug}/themes/).\n` : ''
+
     const outDir = path.join(DOCS_DIR, slug)
     await rm(outDir, { force: true, recursive: true })
     await mkdir(outDir, { recursive: true })
@@ -70,8 +75,21 @@ async function syncExtension({ slug, order }) {
             head,
             sidebar: { label: 'Overview', order: 0 },
             title: manifest.name,
-        }) + transformReadme(readme, { dir }),
+        }) + transformReadme(readme, { dir }) + themesLink,
     )
+
+    if (previews) {
+        await writeFile(
+            path.join(outDir, 'themes.md'),
+            frontmatter({
+                description: `Screenshots of ${manifest.name} with popular Spicetify themes, and whether it works with each one.`,
+                editUrl: false,
+                head,
+                sidebar: { label: 'Themes', order: 1 },
+                title: `${manifest.name} with Spicetify themes`,
+            }) + themeGallery(JSON.parse(previews), { name: manifest.name, slug }),
+        )
+    }
 
     if (changelog) {
         await writeFile(
@@ -80,7 +98,7 @@ async function syncExtension({ slug, order }) {
                 description: `Release history for ${manifest.name}.`,
                 editUrl: false,
                 head,
-                sidebar: { label: 'Changelog', order: 1 },
+                sidebar: { label: 'Changelog', order: 2 },
                 title: `${manifest.name} changelog`,
             }) + transformReadme(changelog, { dir }),
         )

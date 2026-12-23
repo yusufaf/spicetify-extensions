@@ -19,6 +19,11 @@ of truth: the same file is the Spicetify Marketplace listing and the page on thi
 - `src/lib/transformReadme.mjs` turns a README into a page: it drops the leading H1,
   strips `<!-- site:skip-start -->` … `<!-- site:skip-end -->` blocks (content meant for
   GitHub and Marketplace only), and makes relative links and images absolute.
+- `src/data/previews/<slug>.json` adds a Themes page (`src/lib/themeGallery.mjs`) with captures from
+  `public/previews/<slug>/`. To make or refresh one, run a theme sweep
+  (`tools/skills/skills/spicetify-theme-matrix`), look at every image, run
+  `bun run convert-previews <slug> <run-dir>`, then fill in `lookFor`, and `result` and `note`
+  wherever `result` is null.
 - A missing manifest entry or README fails the build, so a broken extension never ships an
   empty page. So does a `manifest.json` entry with no matching `EXTENSIONS` entry.
 - Hand-written pages (landing page, getting started, troubleshooting, developers) live at the
