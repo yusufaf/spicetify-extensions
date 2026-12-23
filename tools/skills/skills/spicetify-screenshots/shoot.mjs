@@ -20,6 +20,7 @@
 //   node shoot.mjs reset-viewport             clear it (re-asserts first, then clears)
 //   node shoot.mjs status                     print live viewport vs. expected
 //   node shoot.mjs stock                      strip the Marketplace theme until reset-viewport
+//   node shoot.mjs check-stock                fail if a theme is visible; changes nothing
 //   node shoot.mjs reload [sec]               reload xpui and wait for the extension
 //   node shoot.mjs navigate <path> [sec]      Spicetify History.push, e.g. /album/<id>
 //   node shoot.mjs click <selector> [opts]    real mouse dispatch (--text, --index)
@@ -271,6 +272,11 @@ async function mousePoint(conn, selector, opts, action) {
     writeState({ ...readState(), stock: true });
     console.log('stock theme verified; later commands re-apply it until reset-viewport');
 
+  } else if (cmd === 'check-stock') {
+    const problems = await themeProblems(conn);
+    if (problems.length) throw new Error(`not a stock client: ${problems.join('; ')}`);
+    console.log('stock theme verified');
+
   } else if (cmd === 'status') {
     const [w, h, outer, dpr] = await evaluate(conn, '[innerWidth, innerHeight, outerWidth, devicePixelRatio]');
     const want = readState()?.viewport;
@@ -447,7 +453,7 @@ async function mousePoint(conn, selector, opts, action) {
 
   } else {
     console.error('unknown command: ' + cmd);
-    console.error('use viewport|reset-viewport|status|stock|reload|navigate|click|hover|wait|verify|shot|snapshot|restore');
+    console.error('use viewport|reset-viewport|status|stock|check-stock|reload|navigate|click|hover|wait|verify|shot|snapshot|restore');
     process.exit(2);
   }
 

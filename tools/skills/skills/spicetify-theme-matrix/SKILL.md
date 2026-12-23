@@ -81,14 +81,14 @@ It never silently tests a different theme.
 
 1. The extension repo needs `screenshots.md` first. The theme spec reuses its readiness
    predicate. Template: `templates/screenshots.md`.
-2. Write `themes.md` in the extension repo from `templates/themes.md`, and add
-   `.theme-matrix/` to its `.gitignore`.
-3. Set the stock theme and a fixed viewport (`shoot.mjs viewport 1280 800`), and seed
-   fixture state if the surfaces need it. Surface paths must point at public albums or
+2. Write `themes.md` in the extension repo from `templates/themes.md`, and make sure git
+   ignores `.theme-matrix/`.
+3. Set `viewport` in the spec, and seed fixture state if the surfaces need it. The sweep
+   holds the viewport itself and refuses to start while `shoot.mjs` holds one. Surface paths must point at public albums or
    playlists, because every cell is screenshotted.
 4. `node matrix.mjs run <ext-repo>`
 5. Read `matrix.md`, then open `contact-sheet.html` for every warn and fail. Restore
-   fixtures and reset the viewport afterwards.
+   fixtures afterwards.
 
 The first cell is always **stock**, with no theme. If it fails, the extension is broken
 regardless of theme, and the sweep stops instead of producing ten identical failures.
@@ -144,6 +144,9 @@ text on a dark panel.
 
 ### Schemes
 
+`schemes` in `themes.md` names the schemes to sweep for a theme. Use it to choose what readers
+of a gallery see. Without it, the choice below looks for contrast bugs.
+
 By default each theme runs three schemes: its first, its lightest, and its darkest, ranked
 by `--spice-main` luminance and deduplicated. Contrast bugs show up at the extremes. Layout
 bugs don't depend on the scheme, because the CSS is the same and only the variables change.
@@ -170,6 +173,22 @@ docs:
 - `contact-sheet.html`: every cell's screenshot, failures first.
 - `<theme>--<scheme>--<surface>.png`, always clipped to the surface's `shot` selector. A
   full-viewport shot would carry your library sidebar and now-playing bar into the report.
+
+A cell whose picture was refused has no image, and `matrix.md` says why.
+
+### Capturing a group of rows
+
+A track list is taller than the window, so no single selector clips to a useful part of it.
+`shotCount: 8` clips to the box around the first 8 visible matches of `shot`. It refuses if
+rows are missing, if they don't fit in their scroll container, or if anything is drawn on top
+of them. That guard cannot see a click-through layer drawn by a pseudo-element, so look at
+every image as well.
+
+### Publishing themed captures
+
+Only to a theme gallery that names the theme, scheme and versions, such as
+`site/src/data/previews/<slug>.json`. READMEs and Marketplace previews stay on the stock theme.
+Look at every image for personal data first.
 
 Screenshots are evidence for the grid, not a substitute for it. Do not report "looks fine
 under Comfy" from a screenshot when the grid says FAIL, or the reverse, without saying

@@ -84,7 +84,9 @@ re-injects its CSS on reload, on a timer and on song change. After `reset-viewpo
 `reload` brings the user's theme back.
 
 `shot` refuses to capture a themed client. `--allow-theme` overrides that for diagnostic
-shots: never commit one. `stock` can't undo a theme that ships JavaScript, or one applied with
+shots: never commit one. The exception is a theme gallery, which is captured by
+`spicetify-theme-matrix` and labels the theme. `check-stock` runs the same check without
+changing anything. `stock` can't undo a theme that ships JavaScript, or one applied with
 the CLI. Ask the user to turn it off, and wait for them.
 
 **Other extensions are part of the frame too.** If the user's own extensions draw in the area
