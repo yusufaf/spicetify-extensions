@@ -218,8 +218,7 @@ const LL_BASE_CSS = `
   .ll-badge--style-text::after { content: "✓"; font-size: 11px; line-height: 1; }
   .ll-badge--wanted { color: var(--ll-wanted-page, var(--spice-subtext, #b3b3b3)); }
   .ll-badge--wanted.ll-badge--nowplaying { color: var(--ll-wanted-bar, var(--spice-subtext, #b3b3b3)); }
-  /* On the dark disc whatever the theme, so a light theme's dark subtext won't do. */
-  .ll-badge--wanted.ll-badge--card { color: #b3b3b3; }
+  .ll-badge--wanted.ll-badge--card { color: var(--ll-wanted-card, var(--spice-subtext, #b3b3b3)); }
   .ll-badge--wanted.ll-badge--style-dot::after { background: transparent; border: 1.5px solid currentColor; box-sizing: border-box; }
   .ll-badge--wanted.ll-badge--style-text::after { content: "⚑"; color: currentColor; }
 `;
@@ -313,6 +312,7 @@ function llWatchThemeColors() {
     set('--ll-wanted-page', llNeedsFallback(subtext, text, page), 'var(--spice-text)');
     set('--ll-wanted-bar', llNeedsFallback(subtext, text, bar), 'var(--spice-text)');
     set('--ll-badge-card', llNeedsFallback(accent, 'rgb(255, 255, 255)', LL_CARD_DISC_COLOR), '#fff');
+    set('--ll-wanted-card', llNeedsFallback(subtext, 'rgb(179, 179, 179)', LL_CARD_DISC_COLOR), '#b3b3b3');
   };
   probe.addEventListener('transitionend', update);
   document.body.appendChild(probe);
