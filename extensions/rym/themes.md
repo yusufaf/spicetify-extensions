@@ -5,6 +5,9 @@ Read by the `spicetify-theme-matrix` skill.
 The card shows the current track, so load one before a run and leave the right sidebar on Now
 Playing. Any public album works. The captures are evidence for the sweep, not for publishing.
 
+- Set `rym-extension-config` to `null` first and restore it afterwards, as in `screenshots.md`.
+  The sweep expects all three links, and a configured companion API adds your own ratings to the
+  captures.
 - Block Spicy Lyrics for the run: it recolours the card, so the sweep would measure its colours.
 - "Surface not ready" on a random theme usually means Spotify came back from the reload with no
   track loaded (`Spicetify.Player.data` is empty). Rerun that theme with `--themes`.
