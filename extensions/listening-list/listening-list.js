@@ -203,20 +203,22 @@ function sharedFooterCss(ext, { sticky = false } = {}) {
 // @shared footer.js end
 
 const LL_BASE_CSS = `
-  .ll-badge { display: inline-flex; align-items: center; justify-content: center; color: var(--spice-button, #1ed760); pointer-events: none; }
+  .ll-badge { display: inline-flex; align-items: center; justify-content: center; color: var(--ll-badge-page, var(--spice-button, #1ed760)); pointer-events: none; }
   .ll-badge--tracklist { width: 14px; height: 14px; margin-right: 6px; vertical-align: middle; }
   .ll-badge--header { width: 18px; height: 18px; margin-right: 8px; flex: none; vertical-align: middle; }
   /* The metadata line draws "•" before each item that isn't first; the badge
      takes that slot, so drop the separator it would push onto the next item. */
   .ll-badge--header + *::before { content: none !important; }
   .ll-badge-card-wrapper { position: relative; height: 0; width: 0; overflow: visible; pointer-events: none; z-index: 100; }
-  .ll-badge--card { position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 3px; box-sizing: border-box; }
-  .ll-badge--nowplaying { width: 12px; height: 12px; margin-right: 6px; vertical-align: middle; }
+  .ll-badge--card { color: var(--ll-badge-card, var(--spice-button, #1ed760)); position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 3px; box-sizing: border-box; }
+  .ll-badge--nowplaying { color: var(--ll-badge-bar, var(--spice-button, #1ed760)); width: 12px; height: 12px; margin-right: 6px; vertical-align: middle; }
   .ll-badge--style-dot svg { display: none; }
-  .ll-badge--style-dot::after { content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--spice-button, #1ed760); }
+  .ll-badge--style-dot::after { content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .ll-badge--style-text svg { display: none; }
-  .ll-badge--style-text::after { content: "✓"; font-size: 11px; line-height: 1; color: var(--spice-button, #1ed760); }
+  .ll-badge--style-text::after { content: "✓"; font-size: 11px; line-height: 1; }
   .ll-badge--wanted { color: var(--spice-subtext, #b3b3b3); }
+  /* On the dark disc whatever the theme, so a light theme's dark subtext won't do. */
+  .ll-badge--wanted.ll-badge--card { color: #b3b3b3; }
   .ll-badge--wanted.ll-badge--style-dot::after { background: transparent; border: 1.5px solid currentColor; box-sizing: border-box; }
   .ll-badge--wanted.ll-badge--style-text::after { content: "⚑"; color: currentColor; }
 `;
@@ -227,6 +229,83 @@ function llEnsureStyles() {
   s.id = LL_STYLE_ID;
   s.textContent = LL_BASE_CSS;
   document.head.appendChild(s);
+}
+
+/** WCAG's minimum contrast for icons. */
+const LL_MIN_BADGE_CONTRAST = 3;
+
+/** The card badge's disc over a mid-grey cover. */
+const LL_CARD_DISC_COLOR = 'rgb(51, 51, 51)';
+
+/**
+ * WCAG relative luminance of a computed colour, or null when it can't be known:
+ * an unfamiliar format, or see-through, so that what is behind it matters too.
+ * @param {string} color
+ * @returns {number | null}
+ */
+function llLuminance(color) {
+  const match = /^(rgba?|color)\((srgb )?([^)]*)\)$/.exec(color);
+  if (!match || (match[1] === 'color') !== Boolean(match[2])) return null;
+  const [red, green, blue, alpha = 1] = match[3].split(/[\s,/]+/).map(Number);
+  if (![red, green, blue].every(Number.isFinite) || alpha !== 1) return null;
+  const [r, g, b] = [red, green, blue]
+    .map((c) => (match[2] ? c : c / 255))
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Whether a badge should give up the theme's accent colour for the fallback. Only
+ * when the accent is too faint and the fallback is better; when in doubt, the
+ * theme's own choice stands.
+ * @param {string} accent
+ * @param {string} fallback
+ * @param {string} background
+ */
+function llNeedsFallback(accent, fallback, background) {
+  const [a, f, bg] = [accent, fallback, background].map(llLuminance);
+  if (a === null || f === null || bg === null) return false;
+  const contrast = (l) => (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05);
+  return contrast(a) < LL_MIN_BADGE_CONTRAST && contrast(f) > contrast(a);
+}
+
+/**
+ * Keeps badges visible under themes whose button colour is close to the background.
+ *
+ * Themes change colours by swapping stylesheets or, for ones that follow the album
+ * art, by setting variables on each song. A hidden element that transitions between
+ * the theme's colours reports every kind of change with one event.
+ */
+function llWatchThemeColors() {
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  // Forced, because a theme's blanket rule that hid it or its transitions would
+  // silence the event.
+  Object.entries({
+    display: 'block',
+    position: 'fixed',
+    width: '0',
+    height: '0',
+    visibility: 'hidden',
+    'pointer-events': 'none',
+    color: 'var(--spice-button, #1ed760)',
+    'text-decoration-color': 'var(--spice-text, #fff)',
+    'background-color': 'var(--spice-main, #121212)',
+    'outline-color': 'var(--spice-player, var(--spice-main, #121212))',
+    transition: 'color 1ms, text-decoration-color 1ms, background-color 1ms, outline-color 1ms',
+  }).forEach(([property, value]) => probe.style.setProperty(property, value, 'important'));
+
+  const update = () => {
+    const { color: accent, textDecorationColor: text, backgroundColor: page, outlineColor: bar } = getComputedStyle(probe);
+    const root = document.documentElement.style;
+    const set = (name, needed, fallback) => (needed ? root.setProperty(name, fallback) : root.removeProperty(name));
+    set('--ll-badge-page', llNeedsFallback(accent, text, page), 'var(--spice-text)');
+    set('--ll-badge-bar', llNeedsFallback(accent, text, bar), 'var(--spice-text)');
+    set('--ll-badge-card', llNeedsFallback(accent, 'rgb(255, 255, 255)', LL_CARD_DISC_COLOR), '#fff');
+  };
+  probe.addEventListener('transitionend', update);
+  document.body.appendChild(probe);
+  update();
 }
 
 /**
@@ -1873,6 +1952,7 @@ async function main() {
   llSaveConfig();
   llMeta = llLoadMeta();
 
+  llWatchThemeColors();
   llRegisterContextMenu();
   llStartTracklistSurface();
   llStartAlbumHeaderSurface();
@@ -1892,7 +1972,12 @@ async function main() {
   console.log('[Listening List] Booted.');
 }
 
-main();
+// Node (unit tests) has no window and only needs the exports.
+if (typeof window !== 'undefined') main();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { llLuminance, llNeedsFallback };
+}
 
 //#endregion
 
