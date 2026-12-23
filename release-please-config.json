@@ -90,6 +90,14 @@
       "extra-files": [
         "linked-tracks.js"
       ]
+    },
+    "extensions/box-set": {
+      "release-type": "simple",
+      "component": "box-set",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "box-set.js"
+      ]
     }
   }
 }

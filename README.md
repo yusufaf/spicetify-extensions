@@ -1,11 +1,12 @@
 # Spicetify extensions
 
-Extensions for the Spotify desktop client, built for [Spicetify](https://spicetify.app). Install any of them from the Spicetify Marketplace, or read the docs at **[spicetify.yusufaf.dev](https://spicetify.yusufaf.dev/)**.
+Extensions for the Spotify desktop client, built for [Spicetify](https://spicetify.app). Install any of them from the Spicetify Marketplace, install [Box Set](extensions/box-set) to get them all at once, or read the docs at **[spicetify.yusufaf.dev](https://spicetify.yusufaf.dev/)**.
 
 | Extension | What it does |
 |---|---|
 | [Album Length](extensions/album-length) | Show the length of each track's source album/EP inline in playlists, Liked Songs, and the Queue. |
 | [Album Shuffle](extensions/album-shuffle) | Play a playlist or your saved albums in random album order, with each album's songs in sequence |
+| [Box Set](extensions/box-set) | Install all of these extensions at once, and turn off the ones you don't want |
 | [Enhanced Folders](extensions/enhanced-folders) | Add custom images and descriptions to Spotify playlist folders. |
 | [Enhanced Pins](extensions/enhanced-pins) | Unlimited pins in their own sidebar section, with sorting, icons, and backup |
 | [Linked Tracks](extensions/linked-tracks) | Link songs in a playlist so that shuffle always plays them together and in order |

@@ -237,5 +237,24 @@
       "queue",
       "playback"
     ]
+  },
+  {
+    "name": "Box Set",
+    "description": "Install all of yusufaf's extensions at once, and turn off the ones you don't want.",
+    "preview": "extensions/box-set/preview.png",
+    "main": "extensions/box-set/box-set.js",
+    "readme": "extensions/box-set/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "bundle",
+      "collection",
+      "all in one",
+      "yusufaf"
+    ]
   }
 ]
