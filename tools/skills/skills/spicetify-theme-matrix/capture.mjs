@@ -36,8 +36,8 @@ const isTransparent = colour => /^transparent$|^rgba\([^)]*, 0\)$|\/ 0\)$/.test(
 // them, ends up in the image. When in doubt, refuse.
 //   strays:   names of whatever hit-testing found over the group that is neither
 //             a row nor a background the rows sit on. Gaps between rows are fine.
-//   overlays: visible fixed or sticky elements, which hit-testing misses when they
-//             set pointer-events: none. Empty transparent ones are common in themes
+//   overlays: visible fixed or sticky elements in front of the rows or beside them,
+//             which plain hit-testing misses when they set pointer-events: none. Empty transparent ones are common in themes
 //             and harmless.
 export function clipProblem({ count, rows, pad = 0, container, strays, overlays }) {
   if (rows.length < count) return `only ${rows.length} of ${count} rows found`;
