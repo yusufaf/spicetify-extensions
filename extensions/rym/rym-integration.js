@@ -1,7 +1,7 @@
 // NAME: RateYourMusic Integration
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 1.2.2
+// VERSION: 1.2.3
 // x-release-please-end-version
 // DESCRIPTION: Display RateYourMusic links for your Spotify albums
 
@@ -64,7 +64,7 @@ const EXT = {
   name: 'RateYourMusic Integration',
   slug: 'rym',
   // x-release-please-start-version
-  version: '1.2.2',
+  version: '1.2.3',
   // x-release-please-end-version
   footerPrefix: 'rym-modal',
 };
