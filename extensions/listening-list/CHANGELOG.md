@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1](https://github.com/yusufaf/spicetify-extensions/compare/listening-list-v1.1.0...listening-list-v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **listening-list:** keep badges visible under themes with faint button colours ([#61](https://github.com/yusufaf/spicetify-extensions/issues/61)) ([38eddde](https://github.com/yusufaf/spicetify-extensions/commit/38eddde247ec7655552fe30a23618123b5782a76))
+
 ## [1.1.0](https://github.com/yusufaf/spicetify-listening-list/compare/v1.0.0...v1.1.0) (2026-10-24)
 
 
