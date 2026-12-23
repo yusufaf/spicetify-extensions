@@ -1492,7 +1492,7 @@ function injectStyles() {
   display: flex;
   flex-direction: column;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid color-mix(in srgb, var(--spice-text, #fff) 10%, transparent);
 }
 
 .rym-modal-header {
@@ -1500,7 +1500,7 @@ function injectStyles() {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--spice-text, #fff) 8%, transparent);
 }
 
 .rym-modal-title {
@@ -1512,7 +1512,7 @@ function injectStyles() {
 .rym-modal-close {
   background: transparent;
   border: none;
-  color: var(--spice-text, #fff);
+  color: var(--spice-text, #fff) !important;
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
@@ -1532,6 +1532,7 @@ function injectStyles() {
 
 ${sharedFooterCss(EXT)}
 .rym-modal-footer {
+  border-top-color: color-mix(in srgb, var(--spice-text, #fff) 10%, transparent);
   padding: 10px 20px;
   flex-shrink: 0;
 }
@@ -1580,8 +1581,8 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-settings-field input {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--spice-text, #fff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--spice-text, #fff) 12%, transparent);
   border-radius: 4px;
   color: var(--spice-text, #fff);
   font-family: inherit;
@@ -1597,7 +1598,7 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-settings-field input::placeholder {
-  color: rgba(255, 255, 255, 0.3);
+  color: color-mix(in srgb, var(--spice-text, #fff) 65%, transparent);
 }
 
 .rym-position-options {
@@ -1616,7 +1617,7 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-position-option:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--spice-text, #fff) 10%, transparent);
 }
 
 .rym-position-option.active {
@@ -1650,7 +1651,7 @@ ${sharedFooterCss(EXT)}
   transform: translate(-50%, -50%);
   width: 8px;
   height: 8px;
-  background: var(--spice-button, #1db954);
+  background: var(--spice-text, #fff);
   border-radius: 50%;
 }
 
@@ -1660,7 +1661,6 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-position-option.active .rym-option-label {
-  color: var(--spice-button, #1db954);
   font-weight: 500;
 }
 
@@ -1685,7 +1685,7 @@ ${sharedFooterCss(EXT)}
 .rym-toggle-switch {
   width: 44px;
   height: 22px;
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--spice-text, #fff) 20%, transparent);
   border-radius: 11px;
   position: relative;
   margin-right: 12px;
@@ -1700,7 +1700,7 @@ ${sharedFooterCss(EXT)}
   left: 3px;
   width: 16px;
   height: 16px;
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--spice-text, #fff) 75%, transparent);
   border-radius: 50%;
   transition: all 0.2s ease;
 }
@@ -1766,7 +1766,8 @@ ${sharedFooterCss(EXT)}
   border-radius: 4px;
   padding: 6px 10px;
   font-size: 12px;
-  color: var(--spice-subtext, #b3b3b3);
+  /* Fixed, because the background is black under every theme */
+  color: #b3b3b3;
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
