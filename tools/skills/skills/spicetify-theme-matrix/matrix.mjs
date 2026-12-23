@@ -617,9 +617,26 @@ function pageRowScene(selector, count) {
     }
   }
 
+  // Themes also put fixed layers behind the page. Hit-testing knows the stacking
+  // order, once the layer is made to take part in it.
+  const onTop = el => {
+    const b = box(el);
+    const left = Math.max(b.x, x0), top = Math.max(b.y, y0);
+    const width = Math.min(b.x + b.width, x1) - left, height = Math.min(b.y + b.height, y1) - top;
+    if (width <= 0 || height <= 0) return true; // beside the rows: the clip's padding may still reach it
+    const prev = el.style.getPropertyValue('pointer-events');
+    const prio = el.style.getPropertyPriority('pointer-events');
+    el.style.setProperty('pointer-events', 'auto', 'important');
+    let hit = false;
+    for (let i = 1; i < 20 && !hit; i += 2) {
+      for (let j = 1; j < 20 && !hit; j += 2) hit = el.contains(document.elementFromPoint(left + width * i / 20, top + height * j / 20));
+    }
+    el.style.setProperty('pointer-events', prev, prio);
+    return hit;
+  };
   for (const el of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(el);
-    if (!/fixed|sticky/.test(cs.position) || inRow(el) || behindRows(el) || !shown(el)) continue;
+    if (!/fixed|sticky/.test(cs.position) || inRow(el) || behindRows(el) || !shown(el) || !onTop(el)) continue;
     scene.overlays.push({
       name: name(el),
       ...box(el),
