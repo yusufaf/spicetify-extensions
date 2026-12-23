@@ -8,11 +8,11 @@ A single-file Spicetify extension (`listening-list.js`, ~1750 lines, no build st
 
 ## Commands
 
-Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check listening-list.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension and runs `test/*.test.js`). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 
-There is no unit test suite. Verification is manual against a running Spotify:
+Unit tests only cover the badge colour choice. Everything else is verified against a running Spotify:
 
 1. Copy `listening-list.js` to `%APPDATA%\spicetify\Extensions\` (Windows) or `~/.config/spicetify/Extensions/`.
 2. `spicetify apply` — Spotify restarts.
@@ -39,6 +39,8 @@ Read the `//#region` markers — they are the file's table of contents (Type Def
 **Auto-on-play marks once per song.** `llAOPCurrentMarked` latches on cross of `percentThreshold` and resets on `songchange`; without the latch the progress handler would re-mark on every tick.
 
 **Badges must cost no layout.** Two containers make this easy to get wrong. The album title heading is a `-webkit-box` with `-webkit-line-clamp`, where every child becomes its own row — a badge there pushes the entire page down by its height (short titles) or falls past the clamp and is cut off (long ones), so the header badge goes in `.main-entityHeader-metaData` instead (`llHeaderBadgeHost`). The now-playing title nests its text several levels deep, so badges go to `llTextLeaf()` — the element that directly holds the text — not the wrapper. Related trap: `querySelector('a, .wrapper')` returns the match earliest in the *document*, not the earliest selector, so a wrapper listed beside its own child always wins; use `llQueryFirst()` for ordered fallbacks. `tests.live.md` T11 is the regression check.
+
+**Badge colours follow the theme only while they can be seen.** Listened badges use the theme's button colour, which many light schemes make nearly the same as the background, and want-to-listen badges use its subtext colour. `llWatchThemeColors()` sets `--ll-badge-*` and `--ll-wanted-*` when those have less than 3:1 contrast with the surface behind them, and removes them otherwise. Cover badges sit on a dark disc, so they fall back to white or light grey, not to the theme's text colour.
 
 **Want-to-listen is album-only and listened always wins.** `llData.wanted` holds album URIs the user intends to hear; a URI is never in both `albums` and `wanted`. `llMarkOne` deletes the want entry when it writes a listened record, `llWantOne` refuses albums that are already listened, and `llMigrateData` / `llMergeImport` re-enforce the invariant on load and import. Album completion: when auto-on-play marks a track whose album is wanted, `llCheckWantedAlbumCompletion` fetches the album's track URIs (GraphQL `getAlbum`, cached per session) and marks the album `auto-play` once `autoSeed.minTracksPerAlbum` of them are listened. Surfaces branch on `llAlbumState()` (`'listened'` | `'wanted'` | `null`) and pass the variant to `llBadgeMarkup`.
 
