@@ -1221,13 +1221,18 @@ function injectStyles() {
 }
 
 .main-nowPlayingView-section.main-nowPlayingView-rym {
+  /* Paints the card above the gradient that hangs down from the Canvas video */
+  position: relative;
   margin-top: 24px;
   padding: 16px;
   /* Opaque base: in Spotify 1.3.3+ the card overlaps the bottom of the Canvas video */
-  background: linear-gradient(rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.03)),
-    var(--background-base, var(--spice-main, #121212));
+  /* --spice-main pairs with the --spice-text used on the card. --background-base doesn't
+     always follow the theme, which put dark text on a dark card under light schemes. */
+  --rym-tint: color-mix(in srgb, var(--spice-text, #fff) 3%, transparent);
+  background: linear-gradient(var(--rym-tint), var(--rym-tint)),
+    var(--spice-main, var(--background-base, #121212));
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--spice-text, #fff) 8%, transparent);
   animation: rymFadeIn 0.3s ease-out;
 }
 
@@ -1259,7 +1264,7 @@ function injectStyles() {
   flex-direction: column;
   gap: 8px;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--spice-text, #fff) 8%, transparent);
 }
 
 .rym-data-rating {
@@ -1294,7 +1299,7 @@ function injectStyles() {
 }
 
 .rym-data-genre {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--spice-text, #fff) 8%, transparent);
   border-radius: 3px;
   color: var(--spice-subtext, #b3b3b3);
   font-size: 11px;
@@ -1338,8 +1343,8 @@ function injectStyles() {
 
 /* Copy button */
 .rym-copy-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--spice-text, #fff) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--spice-text, #fff) 10%, transparent);
   border-radius: 4px;
   cursor: pointer;
   padding: 6px 8px;
@@ -1356,7 +1361,7 @@ function injectStyles() {
 
 .rym-copy-btn:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--spice-text, #fff) 8%, transparent);
 }
 
 .rym-copy-btn:active {
@@ -1377,7 +1382,7 @@ function injectStyles() {
 }
 
 .rym-copy-btn.copied .rym-copy-icon {
-  color: #000;
+  color: var(--spice-main, #000);
   font-weight: bold;
 }
 
@@ -1405,7 +1410,7 @@ function injectStyles() {
 
 /* Search fallback link */
 .rym-search-link {
-  color: var(--spice-subtext, var(--text-subdued, #b3b3b3));
+  color: var(--spice-text, var(--text-base, #ffffff));
   text-decoration: none;
   font-size: 13px;
   font-weight: 400;
@@ -1414,7 +1419,7 @@ function injectStyles() {
   display: flex;
   align-items: center;
   width: 100%;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .rym-search-link:hover {
@@ -1441,14 +1446,15 @@ function injectStyles() {
   border: none;
   cursor: pointer;
   padding: 4px;
-  opacity: 0.5;
+  opacity: 0.7;
   transition: opacity 0.2s ease;
   line-height: 0;
   flex-shrink: 0;
   position: relative;
   z-index: 10;
   pointer-events: auto;
-  color: var(--spice-text, #fff);
+  /* Fluent colours every button with !important */
+  color: var(--spice-text, #fff) !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
