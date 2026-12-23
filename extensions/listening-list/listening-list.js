@@ -216,7 +216,8 @@ const LL_BASE_CSS = `
   .ll-badge--style-dot::after { content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .ll-badge--style-text svg { display: none; }
   .ll-badge--style-text::after { content: "✓"; font-size: 11px; line-height: 1; }
-  .ll-badge--wanted { color: var(--spice-subtext, #b3b3b3); }
+  .ll-badge--wanted { color: var(--ll-wanted-page, var(--spice-subtext, #b3b3b3)); }
+  .ll-badge--wanted.ll-badge--nowplaying { color: var(--ll-wanted-bar, var(--spice-subtext, #b3b3b3)); }
   /* On the dark disc whatever the theme, so a light theme's dark subtext won't do. */
   .ll-badge--wanted.ll-badge--card { color: #b3b3b3; }
   .ll-badge--wanted.ll-badge--style-dot::after { background: transparent; border: 1.5px solid currentColor; box-sizing: border-box; }
@@ -255,22 +256,23 @@ function llLuminance(color) {
 }
 
 /**
- * Whether a badge should give up the theme's accent colour for the fallback. Only
- * when the accent is too faint and the fallback is better; when in doubt, the
+ * Whether a badge should give up its usual theme colour for the fallback. Only
+ * when that colour is too faint and the fallback is better; when in doubt, the
  * theme's own choice stands.
- * @param {string} accent
+ * @param {string} usual
  * @param {string} fallback
  * @param {string} background
  */
-function llNeedsFallback(accent, fallback, background) {
-  const [a, f, bg] = [accent, fallback, background].map(llLuminance);
-  if (a === null || f === null || bg === null) return false;
+function llNeedsFallback(usual, fallback, background) {
+  const [u, f, bg] = [usual, fallback, background].map(llLuminance);
+  if (u === null || f === null || bg === null) return false;
   const contrast = (l) => (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05);
-  return contrast(a) < LL_MIN_BADGE_CONTRAST && contrast(f) > contrast(a);
+  return contrast(u) < LL_MIN_BADGE_CONTRAST && contrast(f) > contrast(u);
 }
 
 /**
- * Keeps badges visible under themes whose button colour is close to the background.
+ * Keeps badges visible under themes whose button or subtext colour is close to the
+ * background.
  *
  * Themes change colours by swapping stylesheets or, for ones that follow the album
  * art, by setting variables on each song. A hidden element that transitions between
@@ -289,18 +291,27 @@ function llWatchThemeColors() {
     visibility: 'hidden',
     'pointer-events': 'none',
     color: 'var(--spice-button, #1ed760)',
+    'caret-color': 'var(--spice-subtext, #b3b3b3)',
     'text-decoration-color': 'var(--spice-text, #fff)',
     'background-color': 'var(--spice-main, #121212)',
     'outline-color': 'var(--spice-player, var(--spice-main, #121212))',
-    transition: 'color 1ms, text-decoration-color 1ms, background-color 1ms, outline-color 1ms',
+    transition: 'color 1ms, caret-color 1ms, text-decoration-color 1ms, background-color 1ms, outline-color 1ms',
   }).forEach(([property, value]) => probe.style.setProperty(property, value, 'important'));
 
   const update = () => {
-    const { color: accent, textDecorationColor: text, backgroundColor: page, outlineColor: bar } = getComputedStyle(probe);
+    const {
+      color: accent,
+      caretColor: subtext,
+      textDecorationColor: text,
+      backgroundColor: page,
+      outlineColor: bar,
+    } = getComputedStyle(probe);
     const root = document.documentElement.style;
     const set = (name, needed, fallback) => (needed ? root.setProperty(name, fallback) : root.removeProperty(name));
     set('--ll-badge-page', llNeedsFallback(accent, text, page), 'var(--spice-text)');
     set('--ll-badge-bar', llNeedsFallback(accent, text, bar), 'var(--spice-text)');
+    set('--ll-wanted-page', llNeedsFallback(subtext, text, page), 'var(--spice-text)');
+    set('--ll-wanted-bar', llNeedsFallback(subtext, text, bar), 'var(--spice-text)');
     set('--ll-badge-card', llNeedsFallback(accent, 'rgb(255, 255, 255)', LL_CARD_DISC_COLOR), '#fff');
   };
   probe.addEventListener('transitionend', update);
