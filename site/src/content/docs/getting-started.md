@@ -16,6 +16,10 @@ Once every batch has loaded, searching `yusufaf` lists all of these extensions a
 
 Marketplace finds extensions by their GitHub repository topic (`spicetify-extensions`) and shows each extension's README as its page.
 
+## Install all of them at once
+
+Install [Box Set](/box-set/) from Marketplace, the same way as any other extension. It loads all the others and keeps them up to date. To turn some off, open your profile menu (top right) and choose **Box Set**.
+
 ## Install an extension by hand
 
 1. Download the extension's `.js` file from its repository.
