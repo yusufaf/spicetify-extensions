@@ -91,6 +91,14 @@
         "linked-tracks.js"
       ]
     },
+    "extensions/side-quests": {
+      "release-type": "simple",
+      "component": "side-quests",
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "side-quests.js"
+      ]
+    },
     "extensions/box-set": {
       "release-type": "simple",
       "component": "box-set",

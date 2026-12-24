@@ -239,6 +239,26 @@
     ]
   },
   {
+    "name": "Side Quests",
+    "description": "A few listening quests from your own library, daily and weekly, that complete themselves as you listen.",
+    "preview": "extensions/side-quests/preview.png",
+    "main": "extensions/side-quests/side-quests.js",
+    "readme": "extensions/side-quests/README.md",
+    "authors": [
+      {
+        "name": "yusufaf",
+        "url": "https://github.com/yusufaf"
+      }
+    ],
+    "tags": [
+      "quests",
+      "rediscover",
+      "library",
+      "albums",
+      "challenge"
+    ]
+  },
+  {
     "name": "Box Set",
     "description": "Install all of yusufaf's extensions at once, and turn off the ones you don't want.",
     "preview": "extensions/box-set/preview.png",
