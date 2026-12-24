@@ -68,7 +68,7 @@ The two arrows swap a quest for another one and drop its progress. In the same w
 
 ## How It Works
 
-Spotify notes when you added each item in your library, and when you last played most of them. Side Quests picks at random from what has been left alone for long enough, and checks that it has enough playable songs.
+Spotify notes when you added each item in your library, and when you last played most of them. Side Quests picks at random from what has been left alone for long enough, favoring what you've neglected the longest, and checks that it has enough playable songs.
 
 Quests and progress are stored on your computer, in Spotify's local storage.
 

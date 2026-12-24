@@ -75,7 +75,7 @@ A finished quest shows one notification.
 
 One file, `extensions/side-quests/side-quests.js`, following `extensions/album-shuffle/album-shuffle.js`: IIFE, `window.__sideQuestsActive` guard, `EXT`, shared footer region, `//#region` blocks, `module.exports` guard, health hook.
 
-1. **Pure logic, tests first:** `sqPeriods(now)`, `sqCandidates(items, kind, now, excluded)`, `sqPick(candidates, random)`, `sqApplySong(quest, song)`, `sqRollover(state, now)`, `sqParseState(raw)`. Include month and year ends, the late-week first run, and duplicate slots.
+1. **Pure logic, tests first:** `sqPeriods(now)`, `sqCandidates(items, kind, now, excluded)`, `sqPick(candidates, now, random)`, `sqApplySong(quest, song)`, `sqRollover(state, now)`, `sqParseState(raw)`. Include month and year ends, the late-week first run, and duplicate slots.
 2. **Reading Spotify:** page the library like `asSavedAlbums`; count playable album songs like `asReadAlbum`; count playlist songs with `PlaylistAPI.getContents`; count artist songs with `queryArtistOverview`, which Smart Add already calls. When a pick fails its size check, try the next, up to 10.
 3. **Tracking:** on `onprogress`, pass the current song to `sqApplySong`, and save only when the quest changed. **Don't copy Listening List's once-per-song latch:** a quest swapped in mid-song would miss that song. The handler never throws.
 4. **Rollover and swap:** checked at startup, once a minute, and when the window opens. Only one pick runs at a time. Choose first, then re-read the state and apply the change synchronously, only if the slot still holds the same unfinished quest (or has expired). A failed library read keeps the old quests and retries.
@@ -87,7 +87,7 @@ One file, `extensions/side-quests/side-quests.js`, following `extensions/album-s
    - `site/src/data/extensions.mjs`, root `README.md`, `.github/ISSUE_TEMPLATE/side-quests.yml`.
 8. **Files that every newer extension has:** `README.md`, `CLAUDE.md`, `tests.live.md`, `screenshots.md`, `preview.png`, `test/single-instance.test.js`, and this design in `extensions/side-quests/docs/superpowers/specs/`. README limitations: phone plays don't count, and Album Shuffle plays don't advance playlist quests because it uses its own address.
 
-**Learning checkpoint:** Yusuf writes `sqPick` (about 5-10 lines). Uniform random treats every candidate alike; weighting by age favours the longest neglected but gets predictable. The tests will be waiting.
+**Picking:** weighted by the square root of how long an item was neglected. Equal chances would ignore age, and weighting by age itself would let the oldest saves win nearly every time.
 
 Work happens in a worktree on `feat/side-quests`, as one PR: `feat(side-quests): ...`. This also releases Box Set, as intended. Merging needs a code review and Yusuf's yes.
 

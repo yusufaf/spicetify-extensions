@@ -71,15 +71,22 @@ test("items offered in the last 30 days are left out", () => {
 
 test("a pick is always one of the candidates", () => {
   const candidates = sqCandidates([album("a"), album("b"), album("c", { addedAt: ago(200) })], "unheard", 180, now, {});
-  for (const random of [0, 0.3, 0.5, 0.9, 0.999999]) assert.ok(candidates.includes(sqPick(candidates, () => random)));
-  assert.equal(sqPick(candidates.slice(0, 1), () => 0.999999), candidates[0]);
+  for (const random of [0, 0.3, 0.5, 0.9, 0.999999]) assert.ok(candidates.includes(sqPick(candidates, now, () => random)));
+  assert.equal(sqPick(candidates.slice(0, 1), now, () => 0.999999), candidates[0]);
 });
 
 test("every candidate can be picked", () => {
   const candidates = sqCandidates([album("a"), album("b"), album("c", { addedAt: ago(200) })], "unheard", 180, now, {});
   const picked = new Set();
-  for (let i = 0; i < 1000; i++) picked.add(sqPick(candidates, () => i / 1000).name);
+  for (let i = 0; i < 1000; i++) picked.add(sqPick(candidates, now, () => i / 1000).name);
   assert.equal(picked.size, 3);
+});
+
+test("something neglected 4 times as long is picked twice as often", () => {
+  const candidates = [{ since: now - 800 * DAY }, { since: now - 200 * DAY }];
+  let older = 0;
+  for (let i = 0; i < 3000; i++) if (sqPick(candidates, now, () => i / 3000) === candidates[0]) older++;
+  assert.ok(Math.abs(older - 2000) <= 1, `${older} of 3000`);
 });
 
 const quest = (kind, uri, goal) => ({ kind, uri, name: "Q", by: "", image: "", since: 0, goal, heard: [], doneAt: null });

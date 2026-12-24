@@ -284,14 +284,20 @@ function sqCandidates(items, kind, days, now, offered) {
 }
 
 /**
- * Picks the candidate to offer.
+ * Picks the candidate to offer. The longer one was neglected, the likelier it is. The square root keeps
+ * the oldest saves from winning every time: 4 times as long is only twice as likely.
  * @template {{ since: number }} T
- * @param {T[]} candidates At least one.
+ * @param {T[]} candidates At least one, all with `since` before `now`.
+ * @param {number} now
  * @param {() => number} random Returns 0 up to, but not including, 1.
  * @returns {T}
  */
-function sqPick(candidates, random) {
-  return candidates[Math.floor(random() * candidates.length)];
+function sqPick(candidates, now, random) {
+  const weights = candidates.map(({ since }) => Math.sqrt(now - since));
+  let left = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  const index = weights.findIndex((weight) => (left -= weight) < 0);
+  // Rounding can leave a sliver after the last weight.
+  return candidates.at(index);
 }
 
 /**
@@ -501,7 +507,7 @@ async function sqChoose(slot, library, offered) {
     for (const days of SQ_NEGLECTED_DAYS) {
       let candidates = sqCandidates(library, kind, days, Date.now(), skip);
       while (candidates.length && tries < SQ_MAX_TRIES) {
-        const picked = sqPick(candidates, Math.random);
+        const picked = sqPick(candidates, Date.now(), Math.random);
         tries++;
         try {
           const goal = await sqGoal(picked);
