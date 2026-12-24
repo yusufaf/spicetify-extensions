@@ -1,7 +1,7 @@
 // NAME: Box Set
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 0.1.0
+// VERSION: 0.2.0
 // x-release-please-end-version
 // DESCRIPTION: Install all of yusufaf's extensions at once, and turn off the ones you don't want.
 
@@ -24,7 +24,7 @@ const EXT = {
   name: 'Box Set',
   slug: 'box-set',
   // x-release-please-start-version
-  version: '0.1.0',
+  version: '0.2.0',
   // x-release-please-end-version
   footerPrefix: 'bs-window',
 };
