@@ -11,5 +11,6 @@
   "extensions/playlist-watch": "0.2.0",
   "extensions/album-shuffle": "0.1.0",
   "extensions/linked-tracks": "0.1.0",
-  "extensions/box-set": "0.1.0"
+  "extensions/box-set": "0.2.0",
+  "extensions/side-quests": "0.1.0"
 }
