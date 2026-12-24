@@ -131,7 +131,7 @@ const SQ_NEGLECTED_DAYS = [180, 90, 30];
 const SQ_REST_DAYS = 30;
 /** Quests never end further ahead than this. If one seems to, the computer's clock was wrong when it was picked. */
 const SQ_MAX_DAYS = 15;
-/** Candidates to look up before giving up on a slot. */
+/** Candidates to look up before giving up on a kind of quest. */
 const SQ_MAX_TRIES = 10;
 const SQ_LIBRARY_PAGE = 500;
 const SQ_ALBUM_PAGE = 300;
@@ -143,6 +143,8 @@ const SQ_PLAYLIST_SONGS = 5;
 /** Share of a song that has to be reached for it to count. */
 const SQ_HEARD_SHARE = 0.5;
 const SQ_POLL_MS = 60000;
+/** How long after a start an empty library may only be one that is still loading. */
+const SQ_LOADING_MS = 3 * 60000;
 /** The quests on offer. A slot's first kind is preferred; the daily one is shuffled. */
 const SQ_SLOTS = {
   daily: ['artist', 'playlist'],
@@ -460,8 +462,8 @@ async function sqReadLibrary() {
     total = page.totalLength;
     items.push(...page.items);
   }
-  // Right after a start the library can still be on its way.
-  if (!items.some(({ type }) => type === 'album' || type === 'artist' || type === 'playlist')) throw new Error('The library is empty');
+  const empty = !items.some(({ type }) => type === 'album' || type === 'artist' || type === 'playlist');
+  if (empty && performance.now() < SQ_LOADING_MS) throw new Error("The library hasn't loaded yet");
   return items;
 }
 
@@ -502,8 +504,8 @@ async function sqChoose(slot, library, offered) {
   if (slot === 'daily' && Math.random() < 0.5) kinds.reverse();
   const skip = { ...offered };
   let failure = null;
-  let tries = 0;
   for (const kind of kinds) {
+    let tries = 0;
     for (const days of SQ_NEGLECTED_DAYS) {
       let candidates = sqCandidates(library, kind, days, Date.now(), skip);
       while (candidates.length && tries < SQ_MAX_TRIES) {
@@ -525,8 +527,34 @@ async function sqChoose(slot, library, offered) {
 }
 
 /**
- * Puts new quests in slots, one at a time. What happened meanwhile is kept: the state is read again
- * after each search, and a quest that was finished during a swap stays.
+ * Puts a new quest in a slot. What happened during the search is kept: the state is read again after
+ * it, and a quest that was finished during a swap stays.
+ * @param {SlotName} name
+ * @param {Object[]} library
+ * @param {boolean} swap
+ * @returns {Promise<void>}
+ */
+async function sqFillSlot(name, library, swap) {
+  const quest = await sqChoose(name, library, sqRecent(sqState.users[sqUsername]?.offered ?? {}, Date.now()));
+  const user = sqState.users[sqUsername] ?? { slots: {}, finished: 0, offered: {} };
+  const slot = user.slots[name];
+  const now = Date.now();
+  if (swap && slot?.quest?.doneAt) return;
+  if (swap && !quest) {
+    Spicetify.showNotification('Nothing else in your library fits right now');
+    return;
+  }
+  const offered = sqRecent(user.offered, now);
+  if (quest) offered[quest.uri] = now;
+  const ends = swap && slot?.ends > sqDay(now)
+    ? slot.ends
+    // An empty slot is tried again the next day, in case the library changed.
+    : sqEnds(quest ? name : 'daily', now, !slot);
+  sqSetUser({ ...user, offered, slots: { ...user.slots, [name]: { ends, quest } } });
+}
+
+/**
+ * Puts new quests in slots, one at a time. A slot that fails doesn't hold up the others.
  * @param {SlotName[]} names
  * @param {boolean} swap Whether the user asked for another quest before this one was over.
  * @returns {Promise<void>}
@@ -535,33 +563,24 @@ async function sqFill(names, swap) {
   if (sqPicking || sqNewer || !names.length) return;
   sqPicking = true;
   sqUpdate();
+  let failure = null;
   try {
-    const first = !sqState.users[sqUsername];
     const library = await sqReadLibrary();
     for (const name of names) {
-      const before = sqState.users[sqUsername];
-      const quest = await sqChoose(name, library, sqRecent(before?.offered ?? {}, Date.now()));
-      const user = sqState.users[sqUsername] ?? { slots: {}, finished: 0, offered: {} };
-      const now = Date.now();
-      if (swap && (!quest || user.slots[name]?.quest?.doneAt)) {
-        if (!quest) Spicetify.showNotification('Nothing else in your library fits right now');
-        continue;
-      }
-      const offered = sqRecent(user.offered, now);
-      if (quest) offered[quest.uri] = now;
-      // An empty slot is tried again the next day, in case the library changed.
-      const ends = swap ? user.slots[name].ends : sqEnds(quest ? name : 'daily', now, first);
-      sqSetUser({ ...user, offered, slots: { ...user.slots, [name]: { ends, quest } } });
+      await sqFillSlot(name, library, swap).catch((err) => {
+        failure = err;
+      });
     }
-    sqLastError = null;
   } catch (err) {
-    sqLastError = String(err);
-    console.warn(`${SQ_LOG} Couldn't pick a quest`, err);
-    if (swap) Spicetify.showNotification("Couldn't find another quest. Try again in a moment.", true);
-  } finally {
-    sqPicking = false;
-    sqUpdate();
+    failure = err;
   }
+  sqPicking = false;
+  sqLastError = failure && String(failure);
+  if (failure) {
+    console.warn(`${SQ_LOG} Couldn't pick a quest`, failure);
+    if (swap) Spicetify.showNotification("Couldn't find another quest. Try again in a moment.", true);
+  }
+  sqUpdate();
 }
 
 /** Replaces quests whose day or week is over. */
@@ -630,7 +649,10 @@ function sqIconButton(key, label, icon, onClick) {
  */
 function sqRow(name, slot) {
   const quest = slot?.quest;
-  if (!quest) return sqElement('p', 'sq-hint', slot || !sqPicking ? 'Nothing in your library fits right now.' : 'Looking through your library…');
+  if (!quest) {
+    const waiting = sqPicking ? 'Looking through your library…' : "Couldn't look through your library yet. Trying again in a minute.";
+    return sqElement('p', 'sq-hint', slot ? 'Nothing in your library fits right now.' : waiting);
+  }
   const { title, reason } = sqTexts(quest);
   const row = sqElement('div', quest.doneAt ? 'sq-row sq-done' : 'sq-row');
   const cover = sqElement('div', 'sq-cover');
@@ -887,6 +909,7 @@ if (typeof module !== 'undefined' && module.exports) {
     sqParseState,
     sqParseConfig,
     sqTexts,
+    sqFill,
   };
 } else {
   sqMain();

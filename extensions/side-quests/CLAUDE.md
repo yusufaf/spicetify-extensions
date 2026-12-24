@@ -14,7 +14,7 @@ The design, decisions and feasibility results are in `docs/superpowers/specs/202
 bun run test     # from the repo root: syntax-checks every extension and runs side-quests' test/*.test.js
 ```
 
-- Pure logic is exported through the `module.exports` guard at the end of `side-quests.js` and unit-tested in `test/`. In Spotify the guard calls `sqMain()` instead.
+- Pure logic is exported through the `module.exports` guard at the end of `side-quests.js` and unit-tested in `test/`; `test/filling.test.js` runs `sqFill` against a fake Spotify. In Spotify the guard calls `sqMain()` instead.
 - Commits and releases: see the repo-root CLAUDE.md (scope `side-quests`).
 
 ## Live testing
@@ -34,7 +34,7 @@ Key invariants:
 - **`since` is kept in the quest.** Playing the item changes Spotify's date.
 - **There is no once-per-song latch.** `sqApplySong` returns the same object when nothing changed, and a quest that was swapped in halfway through a song still counts it.
 - **One pick at a time, and the state is read again after every wait.** Songs can count, and a quest can finish, while `sqFill` waits for Spotify.
-- **A failed read changes nothing.** The old quests stay and `sqRefresh` tries again. An empty library counts as a failure, because it can still be loading. An empty slot (`quest: null`) means that nothing fits, and lasts a day.
+- **A failed read changes nothing.** The old quests stay and `sqRefresh` tries again. For the first minutes an empty library counts as a failure, because it can still be loading. An empty slot (`quest: null`) means that nothing fits, and lasts a day.
 - **State from a newer version is never touched** (`sqNewer`).
 - **Clicks in the window stop at `.sq-body`.** `PopupModal` closes on a click whose target is outside it, and a button that was just redrawn is by then.
 
