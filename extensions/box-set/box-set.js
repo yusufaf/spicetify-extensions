@@ -142,6 +142,7 @@ const BS_EXTENSIONS = [
   { slug: 'playlist-watch', file: 'playlist-watch.js', name: 'Playlist Watch' },
   { slug: 'album-shuffle', file: 'album-shuffle.js', name: 'Album Shuffle' },
   { slug: 'linked-tracks', file: 'linked-tracks.js', name: 'Linked Tracks' },
+  { slug: 'side-quests', file: 'side-quests.js', name: 'Side Quests' },
 ];
 /** Only set while this file is being evaluated, so it has to be read here. */
 const BS_SCRIPT_URL = typeof document === 'undefined' ? undefined : document.currentScript?.src;
