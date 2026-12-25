@@ -6,7 +6,7 @@
 // DESCRIPTION: Show each track's producers, from Spotify's own credits, as a column on album and playlist pages.
 //
 // No build step. Single IIFE. The pure helpers (credits parsing, row matching,
-// cache, grid template) run under `node` for testing — see the `module.exports`
+// cache) run under `node` for testing — see the `module.exports`
 // guard in the middle of the file. Everything after that guard touches the DOM.
 
 (function Producers() {
@@ -118,12 +118,184 @@
   }
   // @shared footer.js end
 
+  // @shared tracklist-columns.js start — edit shared/tracklist-columns.js, then run pnpm sync
+  /**
+   * Extra tracklist columns, shared by the extensions that add one. Spotify's grid template can
+   * only be overridden by one rule, so each extension registers its column on the page and one
+   * stylesheet holds the template with all of them. Opt-in: see OPT_IN in tools/sync-shared.mjs.
+   */
+  const SHARED_COLUMNS_CLASS = 'yusufaf-tracklist-columns';
+  const SHARED_COLUMNS_STYLE_ID = 'yusufaf-tracklist-columns-style';
+
+  /**
+   * Inserts the columns right before Spotify's [last] (duration) track.
+   * @param {string} native  Spotify's own --grid-template-columns value
+   * @param {{ line: string, width: string, order: number }[]} columns
+   * @returns {string|null} null without columns or a [last] line to anchor on
+   */
+  function sharedGridTemplate(native, columns) {
+    if (!columns.length || !native || !native.includes('[last]')) return null;
+    const tracks = [...columns].sort((a, b) => a.order - b.order).map((c) => `[${c.line}] ${c.width}`);
+    return native.replace('[last]', () => `${tracks.join(' ')} [last]`);
+  }
+
+  /**
+   * Registers, updates or (with null) removes one extension's column, then rebuilds the template
+   * from Spotify's current one. An entry only counts for the grid and page it was registered on,
+   * so a column never carries over to the next page before its owner has caught up.
+   * @param {string} slug
+   * @param {{ line: string, width: string, order: number }|null} column
+   * @param {HTMLElement|null} [grid]  omit when removing a column on a page without a tracklist
+   * @param {string} [page]  pathname
+   */
+  function sharedSetColumn(slug, column, grid = null, page) {
+    const entries = (window.__yusufafTracklistColumns = window.__yusufafTracklistColumns || new Map());
+    if (column && grid) entries.set(slug, { ...column, grid, page });
+    else entries.delete(slug);
+
+    const target = grid || document.querySelector(`.${SHARED_COLUMNS_CLASS}`);
+    const columns = [...entries.values()].filter((e) => e.grid === target && (page === undefined || e.page === page));
+    // Spotify writes its template inline on the grid; an !important stylesheet rule wins over it
+    // without touching a React-owned attribute.
+    const template = target && sharedGridTemplate(target.style.getPropertyValue('--grid-template-columns'), columns);
+
+    let style = document.getElementById(SHARED_COLUMNS_STYLE_ID);
+    if (!style) {
+      style = document.createElement('style');
+      style.id = SHARED_COLUMNS_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    const css = template ? `[role="grid"].${SHARED_COLUMNS_CLASS} { --grid-template-columns: ${template} !important; }` : '';
+    if (style.textContent !== css) style.textContent = css;
+    document.querySelectorAll(`.${SHARED_COLUMNS_CLASS}`).forEach((el) => {
+      if (el !== target) el.classList.remove(SHARED_COLUMNS_CLASS);
+    });
+    if (target) target.classList.toggle(SHARED_COLUMNS_CLASS, !!template);
+  }
+
+  /** Text of an element's own text nodes only, so injected child elements never count. */
+  function sharedDirectText(el) {
+    let text = '';
+    for (const node of el.childNodes) if (node.nodeType === 3) text += node.textContent;
+    return text;
+  }
+
+  /** The deepest element under `root` whose own text is `text`. */
+  function sharedFindTextElement(root, text) {
+    return [...root.querySelectorAll('*')].reverse().find((el) => sharedDirectText(el).trim() === text) || null;
+  }
+
+  /**
+   * Puts a column toggle in Spotify's tracklist menus. There are two shapes:
+   *  - a "Columns" section of checkboxes: we clone a column item.
+   *  - "View as" only (the List button's menu): we add a heading and a checkmark item, cloned from
+   *    the selected view item so it reuses Spotify's own checkmark.
+   * Clones carry no React props, so Spotify's delegated handlers ignore them and our listener owns
+   * the click. They are marked with data-yusufaf-toggle so no extension clones another's item.
+   * @param {Element} added  a node just added to <body>
+   * @param {{ key: string, columnId: string, title: string, viewLabel: string, mainView: Element|null,
+   *   isOn: () => boolean, toggle: () => void }} options
+   */
+  function sharedAugmentColumnsMenu(added, options) {
+    const menus = added.matches('[role="menu"]') ? [added] : [...added.querySelectorAll('[role="menu"]')];
+    for (const menu of menus) {
+      if (menu.querySelector(`[data-yusufaf-toggle="${options.key}"]`)) continue;
+      const columnItems = menu.querySelectorAll('button[role="menuitemcheckbox"][data-column]:not([data-yusufaf-toggle])');
+      if (columnItems.length) {
+        sharedAddColumnCheckbox(columnItems[columnItems.length - 1], options);
+        continue;
+      }
+      // Only the tracklist's own List button's menu: its aria-controls names the menu's id. Other
+      // menus with the same shape (Your Library's sort menu) are left alone.
+      if (!menu.id || !options.mainView || !options.mainView.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)) continue;
+      // On playlists "Sort by" comes before "View as"; the last checked radio is the view item.
+      const checked = menu.querySelectorAll('button[role="menuitemradio"][aria-checked="true"]');
+      const heading = menu.querySelector('li > span');
+      if (checked.length && heading) sharedAddViewMenuToggle(menu, heading.closest('li'), checked[checked.length - 1], options);
+    }
+  }
+
+  function sharedBindToggle(btn, options, sync) {
+    sync();
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      options.toggle();
+      sync();
+    });
+  }
+
+  function sharedAddColumnCheckbox(templateBtn, options) {
+    const templateLi = templateBtn.closest('li');
+    if (!templateLi) return;
+    const li = /** @type {HTMLElement} */ (templateLi.cloneNode(true));
+    const btn = li.querySelector('button');
+    const input = li.querySelector('input[type="checkbox"]');
+    const label = li.querySelector('label');
+    const text = btn.querySelector('span');
+    btn.dataset.column = options.columnId;
+    btn.dataset.yusufafToggle = options.key;
+    btn.setAttribute('aria-label', options.title);
+    if (text) text.textContent = options.title;
+    if (input) {
+      input.id = `column-visibility-${options.columnId}`;
+      input.setAttribute('aria-label', options.title);
+    }
+    if (label) label.htmlFor = `column-visibility-${options.columnId}`;
+    sharedBindToggle(btn, options, () => {
+      const on = options.isOn();
+      btn.setAttribute('aria-checked', String(on));
+      if (input) input.checked = on;
+    });
+    templateLi.after(li);
+  }
+
+  function sharedAddViewMenuToggle(menu, headingLi, selectedBtn, options) {
+    const selectedLi = selectedBtn.closest('li');
+    const headingText = sharedFindTextElement(headingLi, headingLi.textContent.trim());
+    const viewLabel = selectedBtn.textContent.trim();
+    if (!selectedLi || !headingText || !viewLabel) return;
+
+    const heading = /** @type {HTMLElement} */ (headingLi.cloneNode(true));
+    heading.dataset.yusufafHeading = options.key;
+    sharedFindTextElement(heading, headingText.textContent.trim()).textContent = options.title;
+    const li = /** @type {HTMLElement} */ (selectedLi.cloneNode(true));
+    const btn = li.querySelector('button');
+    const label = btn && sharedFindTextElement(btn, viewLabel);
+    if (!label) return;
+    // The selected view item is [icon, label, checkmark]: drop what comes before the label's
+    // top-level part (the view icon) and keep what comes after it (the checkmark).
+    const parts = [...btn.children];
+    const labelPart = parts.find((el) => el === label || el.contains(label));
+    if (!labelPart) return;
+    parts.slice(0, parts.indexOf(labelPart)).forEach((el) => el.remove());
+    const check = parts.slice(parts.indexOf(labelPart) + 1).pop() || null;
+    label.textContent = options.viewLabel;
+    btn.setAttribute('role', 'menuitemcheckbox');
+    btn.dataset.yusufafToggle = options.key;
+    btn.removeAttribute('data-roving-interactive');
+    btn.tabIndex = -1;
+    sharedBindToggle(btn, options, () => {
+      const on = options.isOn();
+      btn.setAttribute('aria-checked', String(on));
+      if (check) check.style.visibility = on ? 'visible' : 'hidden';
+    });
+    // Into the list that holds the items, which isn't always the [role="menu"] element itself.
+    (selectedLi.parentElement || menu).append(heading, li);
+  }
+
+  /** Removes one extension's toggles from any menu that is still open. */
+  function sharedRemoveMenuToggles(key) {
+    document.querySelectorAll(`[data-yusufaf-heading="${key}"]`).forEach((el) => el.remove());
+    document.querySelectorAll(`[data-yusufaf-toggle="${key}"]`).forEach((el) => (el.closest('li') || el).remove());
+  }
+  // @shared tracklist-columns.js end
+
   const LOG_PREFIX = "[Producers]";
 
   const CONFIG_KEY = "producers-config";
   const CACHE_KEY = "producers-cache";
   const STYLE_ID = "pr-styles";
-  const GRID_STYLE_ID = "pr-grid-styles";
 
   /** Roles that count as "producer", compared lowercased. Spotify sends English display strings. */
   const PRODUCER_ROLES = ["producer", "co-producer", "studio producer"];
@@ -144,7 +316,7 @@
   const COLUMN_MIN_GRID_WIDTH = 900;
 
   // A percentage, not fr: Spotify rescales its own fr tracks (e.g. 57fr/14fr) as columns are resized.
-  const PRODUCERS_COLUMN_WIDTH = "minmax(160px, 22%)";
+  const PRODUCERS_COLUMN = { line: "producers", width: "minmax(160px, 22%)", order: 10 };
 
   const DEFAULT_CONFIG = { albums: true, playlists: true };
 
@@ -246,21 +418,6 @@
 
   //#endregion
 
-  //#region Pure: grid template
-
-  /**
-   * Inserts the producers column right before Spotify's [last] (duration) track.
-   * Returns null when the template has no [last] line to anchor on.
-   * @param {string} template  Spotify's own --grid-template-columns value
-   */
-  function withProducersColumn(template, width = PRODUCERS_COLUMN_WIDTH) {
-    if (!template || !template.includes("[last]")) return null;
-    if (template.includes("[producers]")) return template;
-    return template.replace("[last]", `[producers] ${width} [last]`);
-  }
-
-  //#endregion
-
   //#region Pure: cache
 
   /**
@@ -335,7 +492,6 @@
       formatDuration,
       rowKey,
       buildTrackIndex,
-      withProducersColumn,
       createCache,
     };
   }
@@ -635,18 +791,6 @@
 
   //#region Row reading
 
-  /**
-   * Text of an element's own text nodes only. Our inline span lives inside the
-   * subtitle, never the title, but reading direct text keeps any injected node
-   * from ever feeding back into the lookup (see local-files-plus's
-   * "self-poisoning" loop).
-   */
-  function directTextContent(el) {
-    let text = "";
-    for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
-    return text;
-  }
-
   function rowCells(row) {
     return [...row.querySelectorAll(SEL_CELL)].filter((c) => !c.classList.contains("pr-cell"));
   }
@@ -657,13 +801,13 @@
     const lastCell = cells[cells.length - 1];
     if (!titleCell || !lastCell) return null;
 
-    const titleEl = [...titleCell.querySelectorAll("div")].find((d) => directTextContent(d).trim());
-    const durationEl = [...lastCell.querySelectorAll("div, span")].find((d) => DURATION_RE.test(directTextContent(d).trim()));
+    const titleEl = [...titleCell.querySelectorAll("div")].find((d) => sharedDirectText(d).trim());
+    const durationEl = [...lastCell.querySelectorAll("div, span")].find((d) => DURATION_RE.test(sharedDirectText(d).trim()));
     if (!titleEl || !durationEl) return null;
 
     const artistLinks = [...titleCell.querySelectorAll('a[href^="/artist/"]')];
     return {
-      key: rowKey(directTextContent(titleEl), directTextContent(durationEl)),
+      key: rowKey(sharedDirectText(titleEl), sharedDirectText(durationEl)),
       titleCell,
       subtitleEl: artistLinks.length ? artistLinks[0].parentElement : null,
       artistNames: new Set(artistLinks.map((a) => a.textContent.trim().toLowerCase())),
@@ -844,26 +988,9 @@
     last.parentElement.insertBefore(cell, last);
   }
 
-  function updateGridStyle(grid, mode) {
-    let el = document.getElementById(GRID_STYLE_ID);
-    if (!el) {
-      el = document.createElement("style");
-      el.id = GRID_STYLE_ID;
-      document.head.appendChild(el);
-    }
-    // Spotify writes its template inline on the grid; an !important stylesheet rule wins
-    // over it without touching React-owned attributes.
-    const template = mode === "column" ? withProducersColumn(grid.style.getPropertyValue("--grid-template-columns")) : null;
-    grid.classList.toggle("pr-active", !!template);
-    const css = template ? `${SEL_GRID}.pr-active { --grid-template-columns: ${template} !important; }` : "";
-    if (el.textContent !== css) el.textContent = css;
-  }
-
   function clearAll() {
     document.querySelectorAll(".pr-cell, .pr-header, .pr-inline").forEach((el) => el.remove());
-    document.querySelectorAll(".pr-active").forEach((el) => el.classList.remove("pr-active"));
-    const el = document.getElementById(GRID_STYLE_ID);
-    if (el) el.textContent = "";
+    sharedSetColumn(EXT.slug, null);
   }
 
   let observedGrid = null;
@@ -889,7 +1016,7 @@
     }
     // Width, not aria-colcount: colcount also drops when the user hides Spotify's own columns.
     const mode = grid.clientWidth >= COLUMN_MIN_GRID_WIDTH ? "column" : "inline";
-    updateGridStyle(grid, mode);
+    sharedSetColumn(EXT.slug, mode === "column" ? PRODUCERS_COLUMN : null, grid, Spicetify.Platform.History.location.pathname);
     renderHeader(grid, mode);
 
     wanted = new Set();
@@ -1057,35 +1184,24 @@
   //#region Spotify's "Columns" menu
 
   /**
-   * Puts a Producers toggle in the menu behind the List button above the tracklist. That's the
-   * one dependable way into the settings: on Spotify 1.3.3 Spicetify's profile-menu entries
-   * don't render for any extension. The menu has two shapes:
-   *  - wide tracklist: "View as" plus a "Columns" section of checkboxes. We clone a column item.
-   *  - narrow tracklist: "View as" only. We add a "Producers" heading and a checkmark item,
-   *    cloned from the selected view item so it reuses Spotify's own checkmark.
-   * Clones carry no React props, so Spotify's delegated handlers ignore them and our listener
-   * owns the click.
+   * Puts a Producers toggle in Spotify's tracklist menus. That's the one dependable way into the
+   * settings: on Spotify 1.3.3 Spicetify's profile-menu entries don't render for any extension.
    * @param {Element} added
    */
   function augmentColumnsMenu(added) {
     const surface = detectSurfaceKind();
     if (!surface) return;
-    const menus = added.matches('[role="menu"]') ? [added] : [...added.querySelectorAll('[role="menu"]')];
-    for (const menu of menus) {
-      if (menu.querySelector("[data-pr-toggle]")) continue;
-      const columnItems = menu.querySelectorAll('button[role="menuitemcheckbox"][data-column]');
-      if (columnItems.length) addColumnCheckbox(columnItems[columnItems.length - 1], surface);
-      else {
-        // Only the tracklist's own List button's menu: its aria-controls names the menu's id. Other
-        // menus with the same shape (Your Library's sort menu) are left alone.
-        const main = document.querySelector(SEL_MAIN_VIEW);
-        if (!menu.id || !main || !main.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)) continue;
-        // On playlists "Sort by" comes before "View as"; the last checked radio is the view item.
-        const checked = menu.querySelectorAll('button[role="menuitemradio"][aria-checked="true"]');
-        const heading = menu.querySelector("li > span");
-        if (checked.length && heading) addViewMenuToggle(menu, heading.closest("li"), checked[checked.length - 1], surface);
-      }
-    }
+    sharedAugmentColumnsMenu(added, {
+      key: EXT.slug,
+      columnId: "PR_PRODUCERS",
+      title: "Producers",
+      viewLabel: "Show producers",
+      mainView: document.querySelector(SEL_MAIN_VIEW),
+      isOn: () => !!config[surface],
+      toggle: () => {
+        if (!destroyed) setSurfaceEnabled(surface, !config[surface]);
+      },
+    });
   }
 
   /** The one place a page-type switch changes: settings modal and List-menu toggles both go here. */
@@ -1094,81 +1210,6 @@
     saveConfig();
     currentSurface = null;
     onNavigate();
-  }
-
-  function bindToggle(btn, surface, sync) {
-    sync();
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (destroyed) return;
-      setSurfaceEnabled(surface, !config[surface]);
-      sync();
-    });
-  }
-
-  function addColumnCheckbox(templateBtn, surface) {
-    const templateLi = templateBtn.closest("li");
-    if (!templateLi) return;
-    const li = /** @type {HTMLElement} */ (templateLi.cloneNode(true));
-    const btn = li.querySelector("button");
-    const input = li.querySelector('input[type="checkbox"]');
-    const label = li.querySelector("label");
-    const text = btn.querySelector("span");
-    btn.dataset.column = "PR_PRODUCERS";
-    btn.dataset.prToggle = "";
-    btn.setAttribute("aria-label", "Producers");
-    if (text) text.textContent = "Producers";
-    if (input) {
-      input.id = "column-visibility-PR_PRODUCERS";
-      input.setAttribute("aria-label", "Producers");
-    }
-    if (label) label.htmlFor = "column-visibility-PR_PRODUCERS";
-    bindToggle(btn, surface, () => {
-      const on = !!config[surface];
-      btn.setAttribute("aria-checked", String(on));
-      if (input) input.checked = on;
-    });
-    templateLi.after(li);
-  }
-
-  /** The deepest element under `root` whose own text is `text`. */
-  function findTextElement(root, text) {
-    return [...root.querySelectorAll("*")].reverse().find((el) => directTextContent(el).trim() === text) || null;
-  }
-
-  function addViewMenuToggle(menu, headingLi, selectedBtn, surface) {
-    const selectedLi = selectedBtn.closest("li");
-    const headingText = findTextElement(headingLi, headingLi.textContent.trim());
-    const viewLabel = selectedBtn.textContent.trim();
-    if (!selectedLi || !headingText || !viewLabel) return;
-
-    const heading = /** @type {HTMLElement} */ (headingLi.cloneNode(true));
-    heading.dataset.prHeading = "";
-    findTextElement(heading, headingText.textContent.trim()).textContent = "Producers";
-    const li = /** @type {HTMLElement} */ (selectedLi.cloneNode(true));
-    const btn = li.querySelector("button");
-    const label = btn && findTextElement(btn, viewLabel);
-    if (!label) return;
-    // The selected view item is [icon, label, checkmark]: drop what comes before the label's
-    // top-level part (the view icon) and keep what comes after it (the checkmark).
-    const parts = [...btn.children];
-    const labelPart = parts.find((el) => el === label || el.contains(label));
-    if (!labelPart) return;
-    parts.slice(0, parts.indexOf(labelPart)).forEach((el) => el.remove());
-    const check = parts.slice(parts.indexOf(labelPart) + 1).pop() || null;
-    label.textContent = "Show producers";
-    btn.setAttribute("role", "menuitemcheckbox");
-    btn.dataset.prToggle = "";
-    btn.removeAttribute("data-roving-interactive");
-    btn.tabIndex = -1;
-    bindToggle(btn, surface, () => {
-      const on = !!config[surface];
-      btn.setAttribute("aria-checked", String(on));
-      if (check) check.style.visibility = on ? "visible" : "hidden";
-    });
-    // Into the list that holds the items, which isn't always the [role="menu"] element itself.
-    (selectedLi.parentElement || menu).append(heading, li);
   }
 
   /** "albums" | "playlists" for the page in view, ignoring whether it's enabled. */
@@ -1268,8 +1309,7 @@
     closePopover();
     clearAll();
     // Toggles in a menu that's still open would otherwise outlive this instance.
-    document.querySelectorAll("[data-pr-heading]").forEach((el) => el.remove());
-    document.querySelectorAll("[data-pr-toggle]").forEach((el) => (el.closest("li") || el).remove());
+    sharedRemoveMenuToggles(EXT.slug);
     if (popoverEl) popoverEl.remove();
     const styles = document.getElementById(STYLE_ID);
     if (styles) styles.remove();

@@ -48,7 +48,7 @@ Injecting into a running client skips start-up ordering, so also test a real loa
 ## T4: Narrow window → inline
 
 - Emulate a narrow viewport (`Emulation.setDeviceMetricsOverride` width 960, then clear it), or open the Now Playing panel.
-- Expect no `.pr-cell`/`.pr-header`, no `.pr-active` on the grid, and `· Prod. Name` on the artist line for rows whose producer isn't the artist.
+- Expect no `.pr-cell`/`.pr-header`, no `.yusufaf-tracklist-columns` on the grid (unless another extension adds a column), and `· Prod. Name` on the artist line for rows whose producer isn't the artist.
 - Widen again: the column comes back.
 
 ## T5: Native column toggles

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { groupByRole, splitForDisplay, formatDuration, rowKey, buildTrackIndex, withProducersColumn, createCache } = require("../producers.js");
+const { groupByRole, splitForDisplay, formatDuration, rowKey, buildTrackIndex, createCache } = require("../producers.js");
 
 const p = (name, role = "Producer", uri = null) => ({ name, role, uri });
 
@@ -31,15 +31,6 @@ test("shows two names and counts the rest", () => {
 test("groups the popover by role in a fixed order and drops empty groups", () => {
   const groups = groupByRole([p("S", "Studio Producer"), p("A"), p("B")]);
   assert.deepEqual(groups.map((g) => [g.role, g.people.map((x) => x.name)]), [["Producer", ["A", "B"]], ["Studio Producer", ["S"]]]);
-});
-
-test("inserts the producers column right before Spotify's duration column", () => {
-  const spotify = "[index] var(--index-column-width, 16px) [first] minmax(var(--first-min-width), var(--first-max-width, 4fr)) [last] minmax(var(--last-min-width), var(--last-max-width, 1fr))";
-  const out = withProducersColumn(spotify, "120px");
-  assert.match(out, /\[first\] minmax\(.*\) \[producers\] 120px \[last\] minmax/);
-  assert.equal(withProducersColumn(out, "120px"), out, "applying twice must not add a second column");
-  assert.equal(withProducersColumn("[index] 16px [first] 1fr"), null);
-  assert.equal(withProducersColumn(""), null);
 });
 
 test("cache expires entries after the TTL", () => {
