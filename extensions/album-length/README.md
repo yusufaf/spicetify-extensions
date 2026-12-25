@@ -17,6 +17,7 @@ If you keep playlists made of tracks pulled from different albums and EPs, Spoti
 ## Features
 
 - Album length shown under the album name in the existing **Album** column (or under the song length, if you prefer).
+- Or in a column of its own on playlists and Liked Songs, next to the song length.
 - Works in **Playlists**, **Liked Songs**, and the **Queue** — toggle each surface independently.
 - Format options: `42m` / `1h 23m`, `42:13`, `1 hour 23 minutes`, or auto-hybrid.
 - Tooltip mode if you'd rather see the length on hover.
@@ -55,6 +56,14 @@ Subtext (default) always shows the length under the album name. Tooltip mode hid
 | --- |
 | ![Tooltip showing album length on hover](album-tooltip.png) |
 
+### A column of its own
+
+Turn on **Show in its own column** in the settings, or tick **Album length** in the tracklist's own menus: right-click the column headers, or click the sort/view button above the list.
+
+The column shows on playlists and Liked Songs when it fits. When it doesn't, lengths go back to the display mode and placement you chose. It also needs Spotify's **Album** column, because that's where each track's album comes from. It works alongside the [Producers](https://spicetify.yusufaf.dev/producers/) column, from Producers 0.3.1 on.
+
+![A playlist with an Album length column next to the song length](album-column.png)
+
 ## Settings
 
 Open the Spotify profile dropdown (top-right) → **Album Length**.
@@ -65,6 +74,7 @@ Open the Spotify profile dropdown (top-right) → **Album Length**.
 | --- | --- |
 | Display mode | `Subtext` (default) or `Tooltip` |
 | Placement | Under the album name (default) or under the song length |
+| Own column | Shows lengths in a separate column where there's room (off by default) |
 | Format | `Short` (`1h 23m`), `Colon` (`1:23:00`), `Long` (`1 hour 23 minutes`), `Auto` |
 | Show on | Playlists / Liked Songs / Queue — toggle each |
 | Hide singles | Suppresses the badge for 1-track "albums" (default on) |

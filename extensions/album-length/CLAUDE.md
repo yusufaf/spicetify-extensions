@@ -4,25 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-file Spicetify extension (`album-length.js`, ~1100 lines, no build step) that appends each track's *source album* duration to tracklist rows in Spotify's desktop client. Everything ships as one IIFE: config, storage, fetching, DOM injection, styles, and the settings modal.
+A single-file Spicetify extension (`album-length.js`, ~1700 lines, no build step) that appends each track's *source album* duration to tracklist rows in Spotify's desktop client. Everything ships as one IIFE: config, storage, fetching, DOM injection, styles, and the settings modal.
 
 ## Commands
 
-Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check album-length.js`; this extension has no unit tests). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check album-length.js`; and runs `test/layout.test.js`, which covers the column layout decision). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 
-There is no unit test suite. Verification is manual against a running Spotify:
+Only the pure layout functions have unit tests. The rest is verified by hand against a running Spotify:
 
 1. Copy `album-length.js` to `%APPDATA%\spicetify\Extensions\` (Windows) or `~/.config/spicetify/Extensions/`.
 2. `spicetify apply` — Spotify restarts.
 3. DevTools (`Ctrl+Shift+J`), filter console for `[Album Length]`.
 
-`tests.live.md` holds the live smoke-test checklist (T1–T5: injection, cache population, config defaults, cache clear, hot-reload). Use the `spicetify-live-test` skill for CDP mechanics (reload xpui, eval against `Spicetify.*`, screenshot) instead of asking the user to click through manually.
+`tests.live.md` holds the live smoke-test checklist (T1–T7: injection, cache population, config defaults, cache clear, hot-reload, footer links, own column). Use the `spicetify-live-test` skill for CDP mechanics (reload xpui, eval against `Spicetify.*`, screenshot) instead of asking the user to click through manually.
 
 ## Architecture
 
-**Single MutationObserver → debounced full sweep.** `setupObserver()` watches `.Root__main-view` (subtree) plus `Spicetify.Platform.History.listen`. Every mutation calls `scheduleInject()` (120 ms debounce) → `injectAll()` walks *all* visible rows → `injectIntoRow()` per row. There is no per-row observer; rows are re-scanned wholesale because Spotify virtualizes and re-renders them constantly.
+**Single MutationObserver → debounced full sweep.** `setupObserver()` watches `.Root__main-view` (subtree) plus `Spicetify.Platform.History.listen`. Every mutation calls `scheduleInject()` (120 ms debounce) → `injectAll()` walks *all* visible rows → `injectIntoRow()` per row. The same sweep also runs on `aria-colcount` changes, a main-view resize and changes to the grid's inline template (column drag). A separate observer on `<body>` only adds our toggle to Spotify's tracklist menus. There is no per-row observer; rows are re-scanned wholesale because Spotify virtualizes and re-renders them constantly.
 
 **Two-tier fetch with fallback** (`fetchAlbumSummary`): legacy Cosmos `wg://album/v1/album-app/album/<id>/desktop` first, then `Spicetify.GraphQL.Request(Definitions.getAlbum)`. Newer Spotify builds have dropped the Cosmos endpoint, and the GraphQL `albumUnion` shape varies by schema version — hence `collectTracksLegacy`/`collectTracksGraphQL` both probe several shapes. When Spotify breaks the extension, this is almost always where.
 
@@ -36,7 +36,16 @@ There is no unit test suite. Verification is manual against a running Spotify:
 
 Before simplifying any of these, read the comments above them — each was added for a specific observed bug.
 
-**Row state lives in `dataset` on the row, not the badge**: `alAlbum`, `alMode`, `alPlacement`, `alColor` form the cache key for "already rendered correctly"; `alPending` guards the async gap in `injectIntoRow` (the row can be recycled or the config can change mid-await, so both `document.contains(row)` and the `alPending` identity are re-checked after the await).
+**Own column.** With `ownColumn` on, `updateColumn()` runs at the start of every sweep and decides between a column and the display the user had. `resolveLayout` is the decision; `columnGrid` is its result (the grid our column is in, or null). Things that aren't obvious:
+- The grid template is shared with other extensions through `shared/tracklist-columns.js`. Never write a template rule here.
+- It refreshes the shared rule *before* reading the computed template. Otherwise it would measure its own stale copy after a native column is added.
+- Album ids come only from the Album column's links. Hiding that column removes them all, so the column goes too (`linkMemory`).
+- `.pr-active` on the grid means Producers 0.3.0 or older, which overrides the template on its own; we stay in subtext.
+- The column width is measured inside `#main-view`, because themes set their font there and some hide elements added straight to `<body>`.
+- `scheduleInject` has a second, non-restarting timer that fills the column from the cache while scrolling. Fetches still wait for the debounce, so fast scrolling doesn't request every album it passes.
+- Suppressed singles and failed lookups get no cell. Those rows are reprocessed every sweep, so inserting an empty cell would re-trigger the observer forever.
+
+**Row state lives in `dataset` on the row, not the badge**: `alAlbum`, `alMode`, `alPlacement`, `alColor`, `alLayout` form the cache key for "already rendered correctly", which also requires the badge or cell to still exist (`alSkipped` marks rows whose badge a duplicate guard removed on purpose); `alPending` guards the async gap in `injectIntoRow` (the row can be recycled or the config can change mid-await, so both `document.contains(row)` and the `alPending` identity are re-checked after the await).
 
 ### Storage keys
 

@@ -10,8 +10,11 @@
 
 // Prevent the extension from running more than once per page session (e.g. if
 // Spicetify injects the script multiple times without a full page reload).
-if (window.__albumLengthActive) return;
-window.__albumLengthActive = true;
+// `window` is missing when the unit tests load this file under Node.
+if (typeof window !== 'undefined') {
+  if (window.__albumLengthActive) return;
+  window.__albumLengthActive = true;
+}
 
 //#region Type Definitions
 
@@ -19,6 +22,7 @@ window.__albumLengthActive = true;
  * @typedef {Object} AlbumLengthConfig
  * @property {'inline'|'tooltip'} displayMode
  * @property {'album'|'duration'} placement
+ * @property {boolean} ownColumn - Use a column of its own where it fits; displayMode and placement apply elsewhere.
  * @property {'short'|'colon'|'long'|'auto'} format
  * @property {{playlist: boolean, likedSongs: boolean, queue: boolean}} surfaces
  * @property {boolean} hideSingles
@@ -48,6 +52,8 @@ const BADGE_CLASS = 'al-badge';
 const BADGE_DATA_ATTR = 'data-al-album';
 const TOOLTIP_ID = 'al-tooltip';
 const STYLE_ID = 'al-styles';
+const CELL_CLASS = 'al-cell';
+const HEADER_CLASS = 'al-header';
 
 /** Read by the shared footer. release-please keeps `version` in sync with the VERSION banner. */
 const EXT = {
@@ -148,6 +154,179 @@ function sharedFooterCss(ext, { sticky = false } = {}) {
 }
 // @shared footer.js end
 
+// @shared tracklist-columns.js start — edit shared/tracklist-columns.js, then run pnpm sync
+/**
+ * Extra tracklist columns, shared by the extensions that add one. Spotify's grid template can
+ * only be overridden by one rule, so each extension registers its column on the page and one
+ * stylesheet holds the template with all of them. Opt-in: see OPT_IN in tools/sync-shared.mjs.
+ */
+const SHARED_COLUMNS_CLASS = 'yusufaf-tracklist-columns';
+const SHARED_COLUMNS_STYLE_ID = 'yusufaf-tracklist-columns-style';
+
+/**
+ * Inserts the columns right before Spotify's [last] (duration) track.
+ * @param {string} native  Spotify's own --grid-template-columns value
+ * @param {{ line: string, width: string, order: number }[]} columns
+ * @returns {string|null} null without columns or a [last] line to anchor on
+ */
+function sharedGridTemplate(native, columns) {
+  if (!columns.length || !native || !native.includes('[last]')) return null;
+  const tracks = [...columns].sort((a, b) => a.order - b.order).map((c) => `[${c.line}] ${c.width}`);
+  return native.replace('[last]', () => `${tracks.join(' ')} [last]`);
+}
+
+/**
+ * Registers, updates or (with null) removes one extension's column, then rebuilds the template
+ * from Spotify's current one. An entry only counts for the grid and page it was registered on,
+ * so a column never carries over to the next page before its owner has caught up.
+ * @param {string} slug
+ * @param {{ line: string, width: string, order: number }|null} column
+ * @param {HTMLElement|null} grid  null when removing a column without a grid at hand
+ * @param {string} page  current pathname
+ */
+function sharedSetColumn(slug, column, grid, page) {
+  const entries = (window.__yusufafTracklistColumns = window.__yusufafTracklistColumns || new Map());
+  if (column && grid) entries.set(slug, { ...column, grid, page });
+  else entries.delete(slug);
+
+  const target = grid || document.querySelector(`.${SHARED_COLUMNS_CLASS}`);
+  const columns = [...entries.values()].filter((e) => e.grid === target && e.page === page);
+  // Spotify writes its template inline on the grid; an !important stylesheet rule wins over it
+  // without touching a React-owned attribute.
+  const template = target && sharedGridTemplate(target.style.getPropertyValue('--grid-template-columns'), columns);
+
+  let style = document.getElementById(SHARED_COLUMNS_STYLE_ID);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = SHARED_COLUMNS_STYLE_ID;
+    document.head.appendChild(style);
+  }
+  const css = template ? `[role="grid"].${SHARED_COLUMNS_CLASS} { --grid-template-columns: ${template} !important; }` : '';
+  if (style.textContent !== css) style.textContent = css;
+  document.querySelectorAll(`.${SHARED_COLUMNS_CLASS}`).forEach((el) => {
+    if (el !== target) el.classList.remove(SHARED_COLUMNS_CLASS);
+  });
+  if (target) target.classList.toggle(SHARED_COLUMNS_CLASS, !!template);
+}
+
+/** Text of an element's own text nodes only, so injected child elements never count. */
+function sharedDirectText(el) {
+  let text = '';
+  for (const node of el.childNodes) if (node.nodeType === 3) text += node.textContent;
+  return text;
+}
+
+/** The deepest element under `root` whose own text is `text`. */
+function sharedFindTextElement(root, text) {
+  return [...root.querySelectorAll('*')].reverse().find((el) => sharedDirectText(el).trim() === text) || null;
+}
+
+/**
+ * Puts a column toggle in Spotify's tracklist menus. There are two shapes:
+ *  - a "Columns" section of checkboxes: we clone a column item.
+ *  - "View as" only (the List button's menu): we add a heading and a checkmark item, cloned from
+ *    the selected view item so it reuses Spotify's own checkmark.
+ * Clones carry no React props, so Spotify's delegated handlers ignore them and our listener owns
+ * the click. They are marked with data-yusufaf-toggle so no extension clones another's item.
+ * @param {Element} added  a node just added to <body>
+ * @param {{ key: string, columnId: string, title: string, viewLabel: string, mainView: Element|null,
+ *   isOn: () => boolean, toggle: () => void }} options
+ */
+function sharedAugmentColumnsMenu(added, options) {
+  const menus = added.matches('[role="menu"]') ? [added] : [...added.querySelectorAll('[role="menu"]')];
+  for (const menu of menus) {
+    if (menu.querySelector(`[data-yusufaf-toggle="${options.key}"]`)) continue;
+    const columnItems = menu.querySelectorAll('button[role="menuitemcheckbox"][data-column]:not([data-yusufaf-toggle])');
+    if (columnItems.length) {
+      sharedAddColumnCheckbox(columnItems[columnItems.length - 1], options);
+      continue;
+    }
+    // Only the tracklist's own List button's menu: its aria-controls names the menu's id. Other
+    // menus with the same shape (Your Library's sort menu) are left alone.
+    if (!menu.id || !options.mainView || !options.mainView.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)) continue;
+    // On playlists "Sort by" comes before "View as"; the last checked radio is the view item.
+    const checked = menu.querySelectorAll('button[role="menuitemradio"][aria-checked="true"]');
+    const heading = menu.querySelector('li > span');
+    if (checked.length && heading) sharedAddViewMenuToggle(menu, heading.closest('li'), checked[checked.length - 1], options);
+  }
+}
+
+function sharedBindToggle(btn, options, sync) {
+  sync();
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    options.toggle();
+    sync();
+  });
+}
+
+function sharedAddColumnCheckbox(templateBtn, options) {
+  const templateLi = templateBtn.closest('li');
+  if (!templateLi) return;
+  const li = /** @type {HTMLElement} */ (templateLi.cloneNode(true));
+  const btn = li.querySelector('button');
+  const input = li.querySelector('input[type="checkbox"]');
+  const label = li.querySelector('label');
+  const text = btn.querySelector('span');
+  btn.dataset.column = options.columnId;
+  btn.dataset.yusufafToggle = options.key;
+  btn.setAttribute('aria-label', options.title);
+  if (text) text.textContent = options.title;
+  if (input) {
+    input.id = `column-visibility-${options.columnId}`;
+    input.setAttribute('aria-label', options.title);
+  }
+  if (label) label.htmlFor = `column-visibility-${options.columnId}`;
+  sharedBindToggle(btn, options, () => {
+    const on = options.isOn();
+    btn.setAttribute('aria-checked', String(on));
+    if (input) input.checked = on;
+  });
+  templateLi.after(li);
+}
+
+function sharedAddViewMenuToggle(menu, headingLi, selectedBtn, options) {
+  const selectedLi = selectedBtn.closest('li');
+  const headingText = sharedFindTextElement(headingLi, headingLi.textContent.trim());
+  const viewLabel = selectedBtn.textContent.trim();
+  if (!selectedLi || !headingText || !viewLabel) return;
+
+  const heading = /** @type {HTMLElement} */ (headingLi.cloneNode(true));
+  heading.dataset.yusufafHeading = options.key;
+  sharedFindTextElement(heading, headingText.textContent.trim()).textContent = options.title;
+  const li = /** @type {HTMLElement} */ (selectedLi.cloneNode(true));
+  const btn = li.querySelector('button');
+  const label = btn && sharedFindTextElement(btn, viewLabel);
+  if (!label) return;
+  // The selected view item is [icon, label, checkmark]: drop what comes before the label's
+  // top-level part (the view icon) and keep what comes after it (the checkmark).
+  const parts = [...btn.children];
+  const labelPart = parts.find((el) => el === label || el.contains(label));
+  if (!labelPart) return;
+  parts.slice(0, parts.indexOf(labelPart)).forEach((el) => el.remove());
+  const check = parts.slice(parts.indexOf(labelPart) + 1).pop() || null;
+  label.textContent = options.viewLabel;
+  btn.setAttribute('role', 'menuitemcheckbox');
+  btn.dataset.yusufafToggle = options.key;
+  btn.removeAttribute('data-roving-interactive');
+  btn.tabIndex = -1;
+  sharedBindToggle(btn, options, () => {
+    const on = options.isOn();
+    btn.setAttribute('aria-checked', String(on));
+    if (check) check.style.visibility = on ? 'visible' : 'hidden';
+  });
+  // Into the list that holds the items, which isn't always the [role="menu"] element itself.
+  (selectedLi.parentElement || menu).append(heading, li);
+}
+
+/** Removes one extension's toggles from any menu that is still open. */
+function sharedRemoveMenuToggles(key) {
+  document.querySelectorAll(`[data-yusufaf-heading="${key}"]`).forEach((el) => el.remove());
+  document.querySelectorAll(`[data-yusufaf-toggle="${key}"]`).forEach((el) => (el.closest('li') || el).remove());
+}
+// @shared tracklist-columns.js end
+
 /**
  * Tracklist row selector. From Spotify 1.3.3 Spicetify no longer maps the
  * `.main-trackList-*` classes, so rows are found by ARIA structure first and the
@@ -162,11 +341,26 @@ const SEL_TRACKLIST_ROW =
 /** Anchor inside a row that links to the album the track belongs to. */
 const SEL_ALBUM_LINK = 'a[href^="/album/"]';
 
+/** A page's main tracklist. The "Recommended" one under a playlist comes after it and has no header. */
+const SEL_MAIN_GRID = '#main-view [role="grid"][aria-rowcount]';
+
+/** Name of our line in Spotify's grid template, and our place among other extensions' columns. */
+const COLUMN_LINE = 'album-length';
+const COLUMN_ORDER = 20;
+const COLUMN_TITLE = 'Album length';
+
+/** Spare pixels the row must have beyond its minimum, so the last column never touches the edge. */
+const COLUMN_FIT_MARGIN = 8;
+
+/** Longest realistic length, for sizing the column. */
+const COLUMN_SAMPLE_MS = (12 * 3600 + 59 * 60 + 59) * 1000;
+
 /** Default config */
 /** @type {AlbumLengthConfig} */
 const DEFAULT_CONFIG = {
   displayMode: 'inline',
   placement: 'album',
+  ownColumn: false,
   format: 'short',
   surfaces: { playlist: true, likedSongs: true, queue: true },
   hideSingles: true,
@@ -214,6 +408,22 @@ let tooltipElement = null;
 
 /** Debounce timer for re-injection */
 let injectDebounceTimer = null;
+
+/** Timer for the cached-only passes that keep the column filled while scrolling */
+let columnPassTimer = null;
+
+/** @type {HTMLElement|null} The grid our column is in, or null while lengths show as subtext/tooltip */
+let columnGrid = null;
+
+/** Whether album links were seen in this grid with this set of columns: hiding Album removes them all. */
+let linkMemory = { grid: null, page: '', colcount: '', seen: false };
+
+/** Measured column width and what it was measured for */
+let columnWidth = { key: '', px: 0 };
+
+/** @type {MutationObserver|null} Watches the grid's inline template, rewritten by column resizing */
+let gridStyleObserver = null;
+let observedGrid = null;
 
 //#endregion
 
@@ -325,8 +535,7 @@ function clearCache() {
     Spicetify.LocalStorage.set(CACHE_KEY, '{}');
   }
   // Remove any existing badges so they re-render
-  document.querySelectorAll(`.${BADGE_CLASS}`).forEach((el) => el.remove());
-  document.querySelectorAll(`[${BADGE_DATA_ATTR}]`).forEach((el) => el.removeAttribute(BADGE_DATA_ATTR));
+  clearAllBadges();
   scheduleInject();
 }
 
@@ -513,6 +722,58 @@ function formatAuto(totalSeconds, h, m, s) {
 
 //#endregion
 
+//#region Column Layout (pure)
+
+/**
+ * The narrowest a tracklist row can get before its columns overflow: every track's minimum,
+ * plus the gaps between tracks and the row's side padding.
+ *
+ * Tracks look like `[index] 16px`, `[first] minmax(180px, 4fr)` or `[producers] minmax(160px, 22%)`.
+ * @param {string} template - A grid template with its var()s resolved.
+ * @param {number} gap - Pixels between two tracks.
+ * @param {number} padding - Left plus right padding of the row, in pixels.
+ * @returns {number} Infinity if any track's minimum can't be read, so unknown formats never "fit".
+ */
+function minGridWidth(template, gap, padding) {
+  const tracks = template.split(/\[[^\]]+\]/).map((t) => t.trim()).filter(Boolean);
+  if (!tracks.length) return Infinity;
+  let total = padding + gap * (tracks.length - 1);
+  for (const track of tracks) {
+    const min = track.match(/^(?:minmax\()?([\d.]+)px(?:,.*\))?$/);
+    if (!min) return Infinity;
+    total += Number(min[1]);
+  }
+  return total;
+}
+
+/**
+ * Decides whether album lengths get their own column in a tracklist.
+ * @param {Object} o
+ * @param {boolean} o.ownColumn
+ * @param {boolean} o.hasHeader
+ * @param {boolean} o.linkSeen - The grid's rows have album links, which is where lengths come from.
+ * @param {boolean} o.legacyProducers - An older Producers overrides the template on its own.
+ * @param {string} o.template - Resolved template, without our column.
+ * @param {number} o.columnPx
+ * @param {number} o.gridWidth
+ * @param {number} o.gap
+ * @param {number} o.padding
+ * @returns {'column'|'subtext'}
+ */
+function resolveLayout({ ownColumn, hasHeader, linkSeen, legacyProducers, template, columnPx, gridWidth, gap, padding }) {
+  if (!ownColumn || !hasHeader || !linkSeen || !columnPx || legacyProducers) return 'subtext';
+  const withColumn = sharedGridTemplate(template, [{ line: COLUMN_LINE, width: `${columnPx}px`, order: COLUMN_ORDER }]);
+  if (!withColumn) return 'subtext';
+  return minGridWidth(withColumn, gap, padding) + COLUMN_FIT_MARGIN <= gridWidth ? 'column' : 'subtext';
+}
+
+/** Drops our own column from a template. */
+function withoutOwnColumn(template) {
+  return template.replace(new RegExp(`\\[${COLUMN_LINE}\\] [\\d.]+px `), '');
+}
+
+//#endregion
+
 //#region Surface Detection
 
 /**
@@ -533,6 +794,152 @@ function surfaceEnabled() {
   const surface = detectSurface();
   if (!surface) return false;
   return !!currentConfig.surfaces[surface];
+}
+
+//#endregion
+
+//#region Column
+
+function currentPage() {
+  return Spicetify?.Platform?.History?.location?.pathname || '';
+}
+
+/**
+ * Width that fits the header and the longest length in the current format and font; 0 if it can't
+ * be measured. Measured inside the main view: themes set its font there, and some hide elements
+ * added straight to <body>.
+ * @param {Element} container
+ */
+function measureColumnWidth(container) {
+  const key = `${currentConfig.format}|${getComputedStyle(container).fontFamily}`;
+  if (columnWidth.key === key) return columnWidth.px;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'display: block; position: absolute; visibility: hidden; width: max-content;';
+  for (const [className, text] of [
+    [HEADER_CLASS, COLUMN_TITLE],
+    [`${CELL_CLASS} color-xlong`, formatDuration(COLUMN_SAMPLE_MS, currentConfig.format)]
+  ]) {
+    const line = document.createElement('div');
+    line.className = className;
+    line.textContent = text;
+    probe.appendChild(line);
+  }
+  container.appendChild(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  if (!width) return 0;
+  columnWidth = { key, px: Math.ceil(width) + 2 };
+  return columnWidth.px;
+}
+
+/** Re-runs on column resizing, which rewrites only the grid's inline template. */
+function watchGridStyle(grid) {
+  if (grid === observedGrid || !gridStyleObserver) return;
+  gridStyleObserver.disconnect();
+  observedGrid = grid;
+  if (grid) gridStyleObserver.observe(grid, { attributes: true, attributeFilter: ['style'] });
+}
+
+function removeColumn() {
+  watchGridStyle(null);
+  if (!columnGrid) return;
+  columnGrid = null;
+  sharedSetColumn(EXT.slug, null, null, currentPage());
+  document.querySelectorAll(`.${CELL_CLASS}, .${HEADER_CLASS}`).forEach((el) => el.remove());
+}
+
+/** Adds, refreshes or removes our column on the page's main tracklist. */
+function updateColumn() {
+  const surface = detectSurface();
+  const grid = currentConfig.ownColumn && (surface === 'playlist' || surface === 'likedSongs')
+    ? /** @type {HTMLElement|null} */ (document.querySelector(SEL_MAIN_GRID))
+    : null;
+  if (!grid) return removeColumn();
+  watchGridStyle(grid);
+
+  const page = currentPage();
+  const colcount = grid.getAttribute('aria-colcount') || '';
+  if (linkMemory.grid !== grid || linkMemory.page !== page || linkMemory.colcount !== colcount) {
+    linkMemory = { grid, page, colcount, seen: false };
+  }
+  // Links with text only, as in extractAlbumFromRow: artwork can link to the album too.
+  linkMemory.seen ||= [...grid.querySelectorAll(SEL_ALBUM_LINK)].some((a) => a.textContent.trim());
+
+  const columnPx = grid.clientWidth ? measureColumnWidth(grid.closest('#main-view') || grid) : 0;
+  const column = { line: COLUMN_LINE, width: `${columnPx}px`, order: COLUMN_ORDER };
+  // Rebuild from Spotify's current template first: while our column is on, the computed value
+  // read below is the shared rule's copy, which is stale after a native column was added.
+  sharedSetColumn(EXT.slug, columnGrid === grid ? column : null, grid, page);
+  const rowEl = grid.querySelector('[role="row"] > [role="presentation"]');
+  const rowStyle = rowEl ? getComputedStyle(rowEl) : null;
+  const headers = grid.querySelectorAll(`[role="columnheader"]:not(.${HEADER_CLASS})`);
+  const layout = resolveLayout({
+    ownColumn: true,
+    hasHeader: headers.length > 0,
+    linkSeen: linkMemory.seen,
+    legacyProducers: grid.classList.contains('pr-active'),
+    template: withoutOwnColumn(getComputedStyle(grid).getPropertyValue('--grid-template-columns')),
+    columnPx,
+    gridWidth: grid.clientWidth,
+    gap: parseFloat(rowStyle?.columnGap || '') || 0,
+    padding: (parseFloat(rowStyle?.paddingLeft || '') || 0) + (parseFloat(rowStyle?.paddingRight || '') || 0)
+  });
+  if (layout === 'subtext') {
+    removeColumn();
+    watchGridStyle(grid);
+    return;
+  }
+
+  if (columnGrid !== grid) {
+    columnGrid = grid;
+    sharedSetColumn(EXT.slug, column, grid, page);
+  }
+  if (!grid.querySelector(`.${HEADER_CLASS}`)) {
+    const last = headers[headers.length - 1];
+    const header = document.createElement('div');
+    header.className = HEADER_CLASS;
+    header.setAttribute('role', 'columnheader');
+    header.textContent = COLUMN_TITLE;
+    last.parentElement.insertBefore(header, last);
+  }
+}
+
+function appendColumnCell(row, text, ms) {
+  const cells = row.querySelectorAll('[role="gridcell"]');
+  const last = cells[cells.length - 1];
+  if (!last) return;
+  const cell = document.createElement('div');
+  cell.className = CELL_CLASS;
+  cell.setAttribute('role', 'gridcell');
+  cell.setAttribute('aria-label', `Album length: ${text}`);
+  cell.textContent = text;
+  if (currentConfig.colorCoding) cell.classList.add(colorClassFor(ms, currentConfig.thresholds));
+  last.parentElement.insertBefore(cell, last);
+}
+
+/** Toggle in Spotify's tracklist menus, next to its own column checkboxes. */
+function augmentColumnsMenu(added) {
+  const surface = detectSurface();
+  if ((surface !== 'playlist' && surface !== 'likedSongs') || !currentConfig.surfaces[surface]) return;
+  sharedAugmentColumnsMenu(added, {
+    key: EXT.slug,
+    columnId: 'AL_ALBUM_LENGTH',
+    title: COLUMN_TITLE,
+    viewLabel: 'Show album length column',
+    mainView: document.querySelector('#main-view'),
+    isOn: () => currentConfig.ownColumn,
+    toggle: () => {
+      currentConfig = { ...currentConfig, ownColumn: !currentConfig.ownColumn };
+      saveConfig(currentConfig);
+      clearAllBadges();
+      injectAll();
+      if (currentConfig.ownColumn && !columnGrid) {
+        Spicetify.showNotification?.(document.querySelector(`${SEL_MAIN_GRID}.pr-active`)
+          ? 'Update the Producers extension to show the album length column next to it'
+          : 'The album length column needs the Album column and more room here');
+      }
+    }
+  });
 }
 
 //#endregion
@@ -606,36 +1013,52 @@ function hideTooltip() {
   if (tooltipElement) tooltipElement.classList.remove('visible');
 }
 
+/** Removes everything we added to a row, and what we remember about it. */
+function resetRow(row) {
+  row.querySelectorAll(`.${BADGE_CLASS}, .${CELL_CLASS}`).forEach((el) => el.remove());
+  row.querySelectorAll('.al-has-badge').forEach((el) => el.classList.remove('al-has-badge'));
+  row.querySelectorAll('a, div').forEach((el) => detachTooltipHandlers(el));
+  for (const key of ['alAlbum', 'alMode', 'alPlacement', 'alColor', 'alLayout', 'alSkipped', 'alPending']) delete row.dataset[key];
+}
+
+function layoutFor(row) {
+  return columnGrid && columnGrid.contains(row) ? 'column' : 'subtext';
+}
+
+/** False when Spotify re-rendered the row's cells and dropped what we added. */
+function isStillRendered(row, layout) {
+  if (layout === 'column') return !!row.querySelector(`.${CELL_CLASS}`);
+  // alSkipped: a duplicate guard removed or refused this row's badge, so its absence is intended.
+  return currentConfig.displayMode === 'tooltip' || !!row.dataset.alSkipped || !!row.querySelector(`.${BADGE_CLASS}`);
+}
+
 /**
- * Injects (or refreshes) the badge on a row according to the active display mode.
+ * Injects (or refreshes) the length on a row according to the active layout and display mode.
  * @param {HTMLElement} row
+ * @param {{cachedOnly?: boolean}} [options] - cachedOnly skips albums that would need a fetch.
  */
-async function injectIntoRow(row) {
+async function injectIntoRow(row, { cachedOnly = false } = {}) {
   const info = extractAlbumFromRow(row);
-  if (!info) return;
+  if (!info) {
+    // Recycled for a track without an album link, or the Album column was hidden.
+    if (row.dataset.alAlbum || row.dataset.alPending) resetRow(row);
+    return;
+  }
   const { albumId, albumLink, durationCell } = info;
 
-  const targetCell = currentConfig.placement === 'duration' && durationCell ? durationCell : albumLink;
-
   // We attach data to the row instead of the link so it persists when switching placement modes
-  if (row.dataset.alAlbum === albumId && 
+  if (row.dataset.alAlbum === albumId &&
       row.dataset.alMode === currentConfig.displayMode &&
       row.dataset.alPlacement === currentConfig.placement &&
-      row.dataset.alColor === String(currentConfig.colorCoding)) {
+      row.dataset.alColor === String(currentConfig.colorCoding) &&
+      row.dataset.alLayout === layoutFor(row) &&
+      isStillRendered(row, layoutFor(row))) {
     return;
   }
   if (row.dataset.alPending === albumId) return;
 
-  // Clean up existing badges
-  row.querySelectorAll(`.${BADGE_CLASS}`).forEach(el => el.remove());
-  row.querySelectorAll('.al-has-badge').forEach(el => el.classList.remove('al-has-badge'));
-  detachTooltipHandlers(albumLink);
-  if (durationCell) detachTooltipHandlers(durationCell);
-  
-  delete row.dataset.alAlbum;
-  delete row.dataset.alMode;
-  delete row.dataset.alPlacement;
-  delete row.dataset.alColor;
+  resetRow(row);
+  if (cachedOnly && !albumDurationCache.has(albumId)) return;
 
   row.dataset.alPending = albumId;
   const ms = await getAlbumDurationMs(albumId);
@@ -648,21 +1071,24 @@ async function injectIntoRow(row) {
   if (typeof ms !== 'number') return;
 
   const text = formatDuration(ms, currentConfig.format);
+  // Read after the await: the column can come or go while an album is being fetched.
+  const layout = layoutFor(row);
+  const targetCell = currentConfig.placement === 'duration' && durationCell ? durationCell : albumLink;
 
-  switch (currentConfig.displayMode) {
-    case 'tooltip':
-      attachTooltipHandlers(targetCell, text);
-      break;
-    case 'inline':
-    default:
-      appendInlineBadge(targetCell, text, ms, currentConfig.placement);
-      break;
+  if (layout === 'column') {
+    appendColumnCell(row, text, ms);
+  } else if (currentConfig.displayMode === 'tooltip') {
+    attachTooltipHandlers(targetCell, text);
+  } else {
+    appendInlineBadge(targetCell, text, ms, currentConfig.placement);
+    if (!row.querySelector(`.${BADGE_CLASS}`)) row.dataset.alSkipped = 'true';
   }
 
   row.dataset.alAlbum = albumId;
   row.dataset.alMode = currentConfig.displayMode;
   row.dataset.alPlacement = currentConfig.placement;
   row.dataset.alColor = String(currentConfig.colorCoding);
+  row.dataset.alLayout = layout;
 }
 
 function appendInlineBadge(targetCell, text, ms, placement) {
@@ -753,31 +1179,25 @@ function detachTooltipHandlers(albumLink) {
 }
 
 /**
- * Removes every badge in the document (used when surface is disabled or after
+ * Removes every badge and our column (used when surface is disabled or after
  * config changes that require a full re-render).
  */
 function clearAllBadges() {
+  removeColumn();
+  document.querySelectorAll(SEL_TRACKLIST_ROW).forEach(resetRow);
   document.querySelectorAll(`.${BADGE_CLASS}`).forEach((el) => el.remove());
-  document.querySelectorAll('.al-has-badge').forEach((el) => el.classList.remove('al-has-badge'));
-  document.querySelectorAll(SEL_TRACKLIST_ROW).forEach((row) => {
-    delete row.dataset.alAlbum;
-    delete row.dataset.alMode;
-    delete row.dataset.alPlacement;
-    delete row.dataset.alColor;
-    delete row.dataset.alPending;
-    
-    row.querySelectorAll('a, div').forEach(el => detachTooltipHandlers(el));
-  });
 }
 
 /**
- * Walks the visible tracklist rows and injects badges where missing.
+ * Walks the visible tracklist rows and injects lengths where missing.
+ * @param {{cachedOnly?: boolean}} [options]
  */
-function injectAll() {
+function injectAll(options) {
   if (!surfaceEnabled()) {
     clearAllBadges();
     return;
   }
+  updateColumn();
   // Spotify renders sibling track-row elements per visual
   // track (e.g. a content row plus an interaction-overlay row) at the same —
   // or near-identical, sub-pixel-off — vertical position. Sort by `.top` and
@@ -792,11 +1212,20 @@ function injectAll() {
     const top = row.getBoundingClientRect().top;
     if (top - lastTop < 4) continue;
     lastTop = top;
-    injectIntoRow(row);
+    injectIntoRow(row, options);
   }
 }
 
 function scheduleInject() {
+  // The debounce below only fires once scrolling stops, which would leave the column blank until
+  // then. Fill it from the cache meanwhile; albums that need a fetch still wait, so scrolling past
+  // hundreds of rows doesn't request them all.
+  if (currentConfig.ownColumn && !columnPassTimer) {
+    columnPassTimer = setTimeout(() => {
+      columnPassTimer = null;
+      injectAll({ cachedOnly: true });
+    }, 100);
+  }
   clearTimeout(injectDebounceTimer);
   injectDebounceTimer = setTimeout(() => {
     injectAll();
@@ -819,6 +1248,8 @@ function sweepDuplicateBadges() {
     const r = badge.getBoundingClientRect();
     for (const s of seen) {
       if (Math.abs(s.top - r.top) < 8 && Math.abs(s.left - r.left) < 240) {
+        const row = badge.closest(SEL_TRACKLIST_ROW);
+        if (row) row.dataset.alSkipped = 'true';
         badge.remove();
         return;
       }
@@ -839,7 +1270,30 @@ function setupObserver() {
   const target = document.querySelector('#main-view') || document.querySelector('.Root__main-view') || document.body;
 
   tracklistObserver = new MutationObserver(() => scheduleInject());
-  tracklistObserver.observe(target, { childList: true, subtree: true });
+  // aria-colcount changes with Spotify's own column toggles. Never watch other attributes: React rewrites them.
+  tracklistObserver.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-colcount'] });
+
+  gridStyleObserver = new MutationObserver(() => scheduleInject());
+  // Sidebars open and close without a window resize, so watch the view itself.
+  new ResizeObserver(() => scheduleInject()).observe(target);
+  // Menus are portalled to <body>; only added nodes are inspected.
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        try {
+          augmentColumnsMenu(node);
+        } catch (e) {
+          console.warn("[Album Length] Couldn't add the column toggle to this menu", e);
+        }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  // A theme's font can arrive late and change how wide the column must be.
+  document.fonts?.ready.then(() => {
+    columnWidth = { key: '', px: 0 };
+    scheduleInject();
+  });
 
   // Re-run on Spicetify navigation events.
   if (Spicetify?.Platform?.History?.listen) {
@@ -873,6 +1327,17 @@ function injectStyles() {
       opacity: 0.8;
       margin-top: 2px;
     }
+    /* Placed by line name, not DOM order: React inserts newly enabled native columns after ours. */
+    .${CELL_CLASS}, .${HEADER_CLASS} {
+      grid-area: 1 / ${COLUMN_LINE};
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      font-size: 0.875rem;
+      color: var(--spice-subtext, #b3b3b3);
+    }
     /* Make the duration cell stack the song length and album length vertically,
        right-aligned to match Spotify's right-aligned duration column. Scoped by
        our own class only: Spotify renames the cell (.main-trackList-duration →
@@ -899,16 +1364,16 @@ function injectStyles() {
        collide with the default subtext gray. The hex values are user-configurable;
        applyColorVars() writes them to :root, and the literals below are the
        fallbacks used before that runs. */
-    .${BADGE_CLASS}.color-short {
+    :is(.${BADGE_CLASS}, .${CELL_CLASS}).color-short {
       color: var(--al-color-short, #1ed760); /* shortest tier — green */
     }
-    .${BADGE_CLASS}.color-medium {
+    :is(.${BADGE_CLASS}, .${CELL_CLASS}).color-medium {
       color: var(--al-color-medium, #ffd24c); /* yellow */
     }
-    .${BADGE_CLASS}.color-long {
+    :is(.${BADGE_CLASS}, .${CELL_CLASS}).color-long {
       color: var(--al-color-long, #ff8a3d); /* orange */
     }
-    .${BADGE_CLASS}.color-xlong {
+    :is(.${BADGE_CLASS}, .${CELL_CLASS}).color-xlong {
       color: var(--al-color-xlong, #ff5c5c); /* longest tier — red */
       font-weight: 600;
     }
@@ -1008,6 +1473,7 @@ function showSettingsModal() {
       <h3>Placement</h3>
       <label><input type="radio" name="al-placement" value="album" ${config.placement === 'album' ? 'checked' : ''}> Album column (below album name)</label>
       <label><input type="radio" name="al-placement" value="duration" ${config.placement === 'duration' ? 'checked' : ''}> Duration column (below song length)</label>
+      <label><input type="checkbox" name="al-own-column" ${config.ownColumn ? 'checked' : ''}> Show in its own column (uses the option above when there isn't room)</label>
     </div>
 
     <div class="al-row">
@@ -1080,9 +1546,9 @@ function showSettingsModal() {
       const bound = colorSection.querySelector(`[data-bound="${tier}"]`);
       if (bound) bound.textContent = String(cfg.thresholds[tier]);
     }
-    // Color coding never applies in tooltip mode (tooltips don't receive a duration),
-    // so hide the palette rather than offer settings that do nothing.
-    colorSection.hidden = !cfg.colorCoding || cfg.displayMode === 'tooltip';
+    // Color coding never applies to tooltips (they don't receive a duration), so hide the
+    // palette rather than offer settings that do nothing.
+    colorSection.hidden = !cfg.colorCoding || (cfg.displayMode === 'tooltip' && !cfg.ownColumn);
   };
 
   const applyChange = () => {
@@ -1102,6 +1568,7 @@ function showSettingsModal() {
     const updated = {
       displayMode: container.querySelector('input[name="al-mode"]:checked')?.value || 'inline',
       placement: container.querySelector('input[name="al-placement"]:checked')?.value || 'album',
+      ownColumn: container.querySelector('input[name="al-own-column"]').checked,
       format: container.querySelector('input[name="al-format"]:checked')?.value || 'short',
       surfaces: {
         playlist: container.querySelector('input[name="al-surface-playlist"]').checked,
@@ -1192,6 +1659,15 @@ function registerMenuItem() {
 
 //#endregion
 
+//#region Node/browser dual-environment export
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { minGridWidth, resolveLayout, withoutOwnColumn };
+}
+if (typeof document === 'undefined') return;
+
+//#endregion
+
 //#region Bootstrap
 
 (async function main() {
@@ -1221,7 +1697,9 @@ function registerMenuItem() {
   // Read by spicetify-compat's `check`. Tooltip mode adds no badge, so it counts annotated rows instead.
   (window.__spicetifyHealth ??= {})['album-length'] = () => ({
     ready: true,
-    anchors: currentConfig.displayMode === 'tooltip'
+    anchors: columnGrid
+      ? { cells: document.querySelectorAll(`.${CELL_CLASS}`).length }
+      : currentConfig.displayMode === 'tooltip'
       ? { rows: document.querySelectorAll(`[${BADGE_DATA_ATTR}]`).length }
       : { badges: document.querySelectorAll(`.${BADGE_CLASS}`).length },
     errors: []
