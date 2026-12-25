@@ -1708,8 +1708,10 @@ ${sharedFooterCss(EXT)}
 
 .rym-toggle-option input:checked + .rym-toggle-switch {
   background: var(--spice-button, #1db954);
-  /* Keeps the track visible when the button colour is close to the page. */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--spice-text, #fff) 60%, transparent);
+  /* Keeps the track visible when the button colour is close to the page.
+     An outline, because Fluent removes every box-shadow. */
+  outline: 1px solid color-mix(in srgb, var(--spice-text, #fff) 60%, transparent);
+  outline-offset: -1px;
 }
 
 .rym-toggle-option input:checked + .rym-toggle-switch::after {
