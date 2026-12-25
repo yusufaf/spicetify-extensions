@@ -1593,7 +1593,8 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-settings-field input:focus {
-  border-color: var(--spice-button, #1ed760);
+  /* The button colour is almost the page colour in some light schemes. */
+  border-color: var(--spice-text, #fff);
   outline: none;
 }
 
@@ -1640,7 +1641,7 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-position-option.active .rym-option-radio {
-  border-color: var(--spice-button, #1db954);
+  border-color: var(--spice-text, #fff);
 }
 
 .rym-position-option.active .rym-option-radio::after {
@@ -1707,6 +1708,8 @@ ${sharedFooterCss(EXT)}
 
 .rym-toggle-option input:checked + .rym-toggle-switch {
   background: var(--spice-button, #1db954);
+  /* Keeps the track visible when the button colour is close to the page. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--spice-text, #fff) 60%, transparent);
 }
 
 .rym-toggle-option input:checked + .rym-toggle-switch::after {
