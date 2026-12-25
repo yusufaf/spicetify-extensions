@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { replaceRegion, startMarker, endMarker } from '../sync-shared.mjs';
+import { blocksFor, replaceRegion, startMarker, endMarker } from '../sync-shared.mjs';
 
 const wrap = (indent, body) =>
   [`(function () {`, `${indent}${startMarker('footer.js')}`, ...body, `${indent}${endMarker('footer.js')}`, `})();`, ''].join('\n');
@@ -56,4 +56,11 @@ test('ignores regions for other shared files', () => {
   const other = `${startMarker('other.js')}\nkeep\n${endMarker('other.js')}\n`;
   const out = replaceRegion(other + wrap('', ['x']), 'footer.js', 'y');
   assert.ok(out.startsWith(other));
+});
+
+test('requires every block except the opt-in ones, which need a marker', () => {
+  const names = ['footer.js', 'tracklist-columns.js'];
+  assert.deepEqual(blocksFor('const a = 1;\n', names), ['footer.js']);
+  assert.deepEqual(blocksFor(`  ${startMarker('tracklist-columns.js')}\n`, names), names);
+  assert.deepEqual(blocksFor(`  ${endMarker('tracklist-columns.js')}\n`, names), names, 'a lost start marker must not opt out silently');
 });

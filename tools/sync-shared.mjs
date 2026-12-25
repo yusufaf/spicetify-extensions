@@ -8,7 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const startMarker = (name) => `// @shared ${name} start — edit shared/${name}, then run pnpm sync`;
 export const endMarker = (name) => `// @shared ${name} end`;
 
-const MARKER_RE = /^[ \t]*\/\/ @shared (\S+) start\b/gm;
+/** Blocks only some extensions need. They sync into the files that carry their markers. */
+export const OPT_IN = new Set(['tracklist-columns.js']);
+
+const MARKER_RE = /^[ \t]*\/\/ @shared (\S+) (?:start|end)\b/gm;
 
 /**
  * Replaces the lines between `name`'s start and end markers with `block`, each
@@ -42,6 +45,17 @@ export function replaceRegion(source, name, block) {
   return [...lines.slice(0, start + 1), ...body, ...lines.slice(ends[0])].join(eol);
 }
 
+/**
+ * Every extension carries every shared block, so a new extension can't silently skip one,
+ * except the opt-in blocks.
+ * @param {string} source
+ * @param {Iterable<string>} names
+ */
+export function blocksFor(source, names) {
+  const present = sharedNamesIn(source);
+  return [...names].filter((name) => !OPT_IN.has(name) || present.includes(name));
+}
+
 /** @param {string} source */
 export function sharedNamesIn(source) {
   return [...new Set([...source.matchAll(MARKER_RE)].map((m) => m[1]))];
@@ -63,8 +77,7 @@ function main() {
     try {
       const unknown = sharedNamesIn(source).filter((name) => !blocks.has(name));
       if (unknown.length) throw new Error(`no shared/${unknown.join(', shared/')}`);
-      // Every extension carries every shared block, so a new extension can't silently skip one.
-      for (const [name, block] of blocks) out = replaceRegion(out, name, block);
+      for (const name of blocksFor(source, blocks.keys())) out = replaceRegion(out, name, blocks.get(name));
     } catch (err) {
       console.error(`${file}: ${err.message}`);
       failed = true;
