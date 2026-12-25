@@ -62,4 +62,5 @@ test('requires every block except the opt-in ones, which need a marker', () => {
   const names = ['footer.js', 'tracklist-columns.js'];
   assert.deepEqual(blocksFor('const a = 1;\n', names), ['footer.js']);
   assert.deepEqual(blocksFor(`  ${startMarker('tracklist-columns.js')}\n`, names), names);
+  assert.deepEqual(blocksFor(`  ${endMarker('tracklist-columns.js')}\n`, names), names, 'a lost start marker must not opt out silently');
 });

@@ -55,10 +55,10 @@ test('removing one column keeps the other', () => {
   sharedSetColumn('a', A, grid, '/playlist/1');
   sharedSetColumn('b', B, grid, '/playlist/1');
   assert.match(css(), /\[producers\].*\[album-length\]/);
-  sharedSetColumn('a', null);
+  sharedSetColumn('a', null, null, '/playlist/1');
   assert.doesNotMatch(css(), /\[producers\]/);
   assert.match(css(), /\[album-length\]/);
-  sharedSetColumn('b', null);
+  sharedSetColumn('b', null, null, '/playlist/1');
   assert.equal(css(), '');
   assert.equal(grid.classes.size, 0);
 });
@@ -84,6 +84,9 @@ test('ignores a column registered for another grid or page', () => {
   sharedSetColumn('b', B, next, '/album/1');
   sharedSetColumn('a', A, next, '/album/2');
   assert.doesNotMatch(css(), /\[album-length\]/, 'the same grid element reused on another page');
+  sharedSetColumn('b', B, next, '/album/2');
+  sharedSetColumn('a', null, null, '/album/3');
+  assert.equal(css(), '', 'removing a column on a new page drops the other one too');
 });
 
 test('clears the template when the styled grid has gone', () => {
@@ -91,6 +94,6 @@ test('clears the template when the styled grid has gone', () => {
   const grid = makeGrid(NATIVE);
   sharedSetColumn('a', A, grid, '/playlist/1');
   grid.connected = false;
-  sharedSetColumn('a', null);
+  sharedSetColumn('a', null, null, '/');
   assert.equal(css(), '');
 });

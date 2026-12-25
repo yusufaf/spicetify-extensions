@@ -145,16 +145,16 @@
    * so a column never carries over to the next page before its owner has caught up.
    * @param {string} slug
    * @param {{ line: string, width: string, order: number }|null} column
-   * @param {HTMLElement|null} [grid]  omit when removing a column on a page without a tracklist
-   * @param {string} [page]  pathname
+   * @param {HTMLElement|null} grid  null when removing a column without a grid at hand
+   * @param {string} page  current pathname
    */
-  function sharedSetColumn(slug, column, grid = null, page) {
+  function sharedSetColumn(slug, column, grid, page) {
     const entries = (window.__yusufafTracklistColumns = window.__yusufafTracklistColumns || new Map());
     if (column && grid) entries.set(slug, { ...column, grid, page });
     else entries.delete(slug);
 
     const target = grid || document.querySelector(`.${SHARED_COLUMNS_CLASS}`);
-    const columns = [...entries.values()].filter((e) => e.grid === target && (page === undefined || e.page === page));
+    const columns = [...entries.values()].filter((e) => e.grid === target && e.page === page);
     // Spotify writes its template inline on the grid; an !important stylesheet rule wins over it
     // without touching a React-owned attribute.
     const template = target && sharedGridTemplate(target.style.getPropertyValue('--grid-template-columns'), columns);
@@ -990,7 +990,7 @@
 
   function clearAll() {
     document.querySelectorAll(".pr-cell, .pr-header, .pr-inline").forEach((el) => el.remove());
-    sharedSetColumn(EXT.slug, null);
+    sharedSetColumn(EXT.slug, null, null, Spicetify.Platform.History.location.pathname);
   }
 
   let observedGrid = null;

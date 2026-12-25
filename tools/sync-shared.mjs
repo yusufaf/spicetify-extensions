@@ -11,7 +11,7 @@ export const endMarker = (name) => `// @shared ${name} end`;
 /** Blocks only some extensions need. They sync into the files that carry their markers. */
 export const OPT_IN = new Set(['tracklist-columns.js']);
 
-const MARKER_RE = /^[ \t]*\/\/ @shared (\S+) start\b/gm;
+const MARKER_RE = /^[ \t]*\/\/ @shared (\S+) (?:start|end)\b/gm;
 
 /**
  * Replaces the lines between `name`'s start and end markers with `block`, each
