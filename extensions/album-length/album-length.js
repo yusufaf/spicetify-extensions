@@ -1,7 +1,7 @@
 // NAME: Album Length
 // AUTHOR: yusufaf
 // x-release-please-start-version
-// VERSION: 1.1.0
+// VERSION: 1.2.0
 // x-release-please-end-version
 // DESCRIPTION: Show the length of each track's source album/EP inline in playlists, Liked Songs, and the Queue.
 
@@ -60,7 +60,7 @@ const EXT = {
   name: 'Album Length',
   slug: 'album-length',
   // x-release-please-start-version
-  version: '1.1.0',
+  version: '1.2.0',
   // x-release-please-end-version
   footerPrefix: 'al-settings',
 };

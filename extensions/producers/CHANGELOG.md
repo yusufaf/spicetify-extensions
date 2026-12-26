@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/yusufaf/spicetify-extensions/compare/producers-v0.3.0...producers-v0.3.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **producers:** share one grid template with other column extensions ([#79](https://github.com/yusufaf/spicetify-extensions/issues/79)) ([0486912](https://github.com/yusufaf/spicetify-extensions/commit/04869127ac8c9deb184ed254435335a1ce2a46aa))
+
 ## [0.3.0](https://github.com/yusufaf/spicetify-extensions/compare/producers-v0.2.0...producers-v0.3.0) (2026-12-18)
 
 
