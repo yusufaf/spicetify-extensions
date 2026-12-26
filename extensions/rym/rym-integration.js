@@ -1287,7 +1287,7 @@ function injectStyles() {
 }
 
 .rym-data-yours {
-  color: var(--spice-button, #1ed760);
+  color: var(--spice-text, #fff);
   font-size: 11px;
   font-weight: 600;
 }
@@ -1310,7 +1310,7 @@ function injectStyles() {
 /* Marks a link that came from a real capture rather than a generated slug. */
 .rym-link-confirmed .rym-link-text::after {
   content: '✓';
-  color: var(--spice-button, #1ed760);
+  color: var(--spice-text, #fff);
   font-size: 10px;
   margin-left: 6px;
   opacity: 0.8;
