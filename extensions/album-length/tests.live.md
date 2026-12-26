@@ -8,7 +8,7 @@ Use skill `spicetify-live-test` for CDP mechanics (reload, eval, screenshot, con
 | Key | Contents |
 |-----|----------|
 | `album-length-config` | JSON config object |
-| `album-length-cache` | JSON map of albumId → duration (seconds) |
+| `album-length-cache` | JSON map of albumId → duration (ms), or `{ms, single: true}` for a one-track single |
 
 ## Smoke test (run after every edit)
 
@@ -92,3 +92,9 @@ Spicetify.LocalStorage.get('album-length-cache')    // → JSON string or null (
 - Right-click the headers and hide **Album**: no empty column. Show it again: lengths return, with the column on and off.
 - Owned playlist: the "Recommended" rows keep badges and get no cells.
 - Album page and Home: no `.al-cell`, `.al-header` or leftover gap.
+
+## T8: Hide for singles
+
+- Liked Songs: note a one-track single, which has no length by default.
+- Settings → turn **Hide for singles** off: its length appears, with the own column on and off. Its cache entry becomes `{ms, single: true}`.
+- Turn it back on: the length goes, and nothing is fetched again.
