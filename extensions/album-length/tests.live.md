@@ -81,3 +81,14 @@ Spicetify.LocalStorage.get('album-length-cache')    // → JSON string or null (
   turns `--spice-text`, and focus draws a 2px outline.
 - Check against a light theme as well, per CLAUDE.md: the footer background is `--spice-player`,
   the same as the popup, so the links must stay readable when that is light.
+
+## T7: Own column
+
+- Liked Songs, wide window: the sort/view button's menu has **Show album length column**. Turn it on: an **Album length** header, one `.al-cell` per album track lined up under it, no `.al-badge`.
+- Leave the page idle for 2 s with a MutationObserver on `#main-view`: 0 mutations.
+- Scroll fast: cells appear while scrolling, no row has two, and each matches `album-length-cache`.
+- Playlist with Producers on and room for both: order is Producers, Album length, duration. Turning either off leaves the other in place.
+- Narrow the window: the column goes and badges return. Widen: the column comes back.
+- Right-click the headers and hide **Album**: no empty column. Show it again: lengths return, with the column on and off.
+- Owned playlist: the "Recommended" rows keep badges and get no cells.
+- Album page and Home: no `.al-cell`, `.al-header` or leftover gap.

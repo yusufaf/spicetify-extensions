@@ -11,6 +11,7 @@ Storage keys: `album-length-config`, `album-length-cache`
 ```js
 document.querySelectorAll('.al-badge').length > 5                    // default mode
 document.querySelectorAll('[data-al-mode=tooltip]').length > 5       // tooltip mode
+document.querySelectorAll('.al-cell').length > 5                     // own column
 ```
 
 ## Verification
@@ -23,7 +24,7 @@ node shoot.mjs verify ".al-tooltip.visible" --min 1
 ## Fixtures
 
 No committed fixtures. `album-length-config` is `null` (defaults) for every shot except the
-tooltip, which seeds `{"displayMode":"tooltip"}`. Leave `album-length-cache` alone.
+tooltip, which seeds `{"displayMode":"tooltip"}`, and the column, which seeds `{"ownColumn":true}`. Leave `album-length-cache` alone.
 
 The page is the developer's public playlist "Albums to Listen To"
 (`/playlist/1D3sekhxS1jlX255u1WtXt`), which they are happy to show. Any public playlist mixing
@@ -52,9 +53,10 @@ sits at y=128 and the second track starts right under it at y=165.
 | Output | Surface | Rect | Used for |
 |---|---|---|---|
 | `album-inline.png` | header and 12 rows | `--rect 436,128,708,709 --scale 2` | README hero |
+| `album-column.png` | own column, header and 7 rows | `viewport 1700 1000`, `--rect 112,144,1100,450 --scale 2` | README own column |
 | `preview.png` | Album column, 4 rows | `--rect 784,128,261,261 --scale 3` | Marketplace and homepage card |
 | `album-tooltip.png` | tooltip mode, second visible row hovered | `--rect 436,128,696,205 --scale 2` | README Display modes |
-| `album-length-settings.png` | settings modal, profile menu → **Album Length** | `viewport 1440 1100`, `--rect 390,192,660,602 --scale 2` | README Settings |
+| `album-length-settings.png` | settings modal, profile menu → **Album Length** | `viewport 1440 1100`, `--rect 390,192,660,636 --scale 2` | README Settings |
 
 ## Framing notes
 
