@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5](https://github.com/yusufaf/spicetify-extensions/compare/rym-v1.2.4...rym-v1.2.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* **rym:** keep your rating and the check mark visible on light themes ([#85](https://github.com/yusufaf/spicetify-extensions/issues/85)) ([bc947d3](https://github.com/yusufaf/spicetify-extensions/commit/bc947d360ca95fc32680c06551f8380b7f9f156f))
+* **rym:** make the settings options reachable by keyboard ([#84](https://github.com/yusufaf/spicetify-extensions/issues/84)) ([b3fac1e](https://github.com/yusufaf/spicetify-extensions/commit/b3fac1e62f3ca23b5ebe87bb8ca50f58c02e25ee))
+
 ## [1.2.4](https://github.com/yusufaf/spicetify-extensions/compare/rym-v1.2.3...rym-v1.2.4) (2026-12-25)
 
 
