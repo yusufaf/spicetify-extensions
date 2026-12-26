@@ -56,7 +56,7 @@ sits at y=128 and the second track starts right under it at y=165.
 | `album-column.png` | own column, header and 7 rows | `viewport 1700 1000`, `--rect 112,144,1100,450 --scale 2` | README own column |
 | `preview.png` | Album column, 4 rows | `--rect 784,128,261,261 --scale 3` | Marketplace and homepage card |
 | `album-tooltip.png` | tooltip mode, second visible row hovered | `--rect 436,128,696,205 --scale 2` | README Display modes |
-| `album-length-settings.png` | settings modal, profile menu → **Album Length** | `viewport 1440 1100`, `--rect 390,192,660,602 --scale 2` | README Settings |
+| `album-length-settings.png` | settings modal, profile menu → **Album Length** | `viewport 1440 1100`, `--rect 390,192,660,636 --scale 2` | README Settings |
 
 ## Framing notes
 
