@@ -32,9 +32,10 @@ if (typeof window !== 'undefined') {
  */
 
 /**
- * @typedef {Object} AlbumCacheEntry
- * @property {number|null} ms - Total album duration in ms; null if suppressed (single).
- * @property {number} cachedAt
+ * A cached album: its length in ms, or for a one-track single the length marked as such, so that
+ * hiding singles stays a display choice. null is a single cached by 1.2.0 or older, which didn't
+ * keep the length.
+ * @typedef {number|{ms: number, single: true}|null} AlbumCacheEntry
  */
 
 //#endregion
@@ -384,17 +385,14 @@ const COLOR_TIERS = ['short', 'medium', 'long', 'xlong'];
 /** The three editable tier boundaries (xlong is open-ended, so it has no boundary of its own). */
 const THRESHOLD_TIERS = ['short', 'medium', 'long'];
 
-/** Sentinel for cache entries that should not render (singles when hideSingles is on). */
-const SUPPRESS = null;
-
 //#endregion
 
 //#region State
 
-/** @type {Map<string, number|null>} albumId -> duration ms (null = suppressed/single) */
+/** @type {Map<string, AlbumCacheEntry>} by album id */
 const albumDurationCache = new Map();
 
-/** @type {Map<string, Promise<number|null>>} albumId -> in-flight fetch */
+/** @type {Map<string, Promise<AlbumCacheEntry|undefined>>} albumId -> in-flight fetch */
 const inFlight = new Map();
 
 /** @type {AlbumLengthConfig} */
@@ -544,16 +542,26 @@ function clearCache() {
 //#region Metadata Fetching
 
 /**
- * Returns the total duration of the given album in ms.
- * Returns null if the album should be suppressed (single & hideSingles).
+ * What to show for a cached album.
+ * @param {AlbumCacheEntry|undefined} entry
+ * @param {boolean} hideSingles
+ * @returns {number|null|undefined} Length in ms, null to show nothing, undefined if it must be fetched.
+ */
+function lengthToShow(entry, hideSingles) {
+  if (entry === null) return hideSingles ? null : undefined;
+  if (typeof entry === 'object') return hideSingles ? null : entry.ms;
+  return entry;
+}
+
+/**
+ * Returns the album's cache entry, fetching it if the cache can't answer yet.
  * Tries the legacy Cosmos endpoint first, then falls back to GraphQL.
  * @param {string} albumId
- * @returns {Promise<number|null>}
+ * @returns {Promise<AlbumCacheEntry|undefined>} undefined if the lookup failed
  */
-async function getAlbumDurationMs(albumId) {
-  if (albumDurationCache.has(albumId)) {
-    return albumDurationCache.get(albumId);
-  }
+async function getAlbumEntry(albumId) {
+  const cached = albumDurationCache.get(albumId);
+  if (lengthToShow(cached, currentConfig.hideSingles) !== undefined) return cached;
   if (inFlight.has(albumId)) {
     return inFlight.get(albumId);
   }
@@ -561,13 +569,13 @@ async function getAlbumDurationMs(albumId) {
   const promise = (async () => {
     try {
       const result = await fetchAlbumSummary(albumId);
-      if (!result) return null;
+      if (!result) return undefined;
 
       const { totalMs, isSingleOneTrack } = result;
-      const value = isSingleOneTrack ? SUPPRESS : totalMs;
-      albumDurationCache.set(albumId, value);
+      const entry = isSingleOneTrack ? { ms: totalMs, single: true } : totalMs;
+      albumDurationCache.set(albumId, entry);
       persistCache();
-      return value;
+      return entry;
     } finally {
       inFlight.delete(albumId);
     }
@@ -1058,16 +1066,16 @@ async function injectIntoRow(row, { cachedOnly = false } = {}) {
   if (row.dataset.alPending === albumId) return;
 
   resetRow(row);
-  if (cachedOnly && !albumDurationCache.has(albumId)) return;
+  if (cachedOnly && lengthToShow(albumDurationCache.get(albumId), currentConfig.hideSingles) === undefined) return;
 
   row.dataset.alPending = albumId;
-  const ms = await getAlbumDurationMs(albumId);
+  const entry = await getAlbumEntry(albumId);
 
   if (!document.contains(row)) return;
   if (row.dataset.alPending !== albumId) return;
   delete row.dataset.alPending;
 
-  if (ms === SUPPRESS && currentConfig.hideSingles) return;
+  const ms = lengthToShow(entry, currentConfig.hideSingles);
   if (typeof ms !== 'number') return;
 
   const text = formatDuration(ms, currentConfig.format);
@@ -1662,7 +1670,7 @@ function registerMenuItem() {
 //#region Node/browser dual-environment export
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { minGridWidth, resolveLayout, withoutOwnColumn };
+  module.exports = { lengthToShow, minGridWidth, resolveLayout, withoutOwnColumn };
 }
 if (typeof document === 'undefined') return;
 

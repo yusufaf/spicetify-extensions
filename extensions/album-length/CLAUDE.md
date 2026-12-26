@@ -8,17 +8,17 @@ A single-file Spicetify extension (`album-length.js`, ~1700 lines, no build step
 
 ## Commands
 
-Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check album-length.js`; and runs `test/layout.test.js`, which covers the column layout decision). Commits and releases: see the repo-root CLAUDE.md.
+Run from the repo root: `bun run test` (syntax-checks every extension, including `node --check album-length.js`; and runs its `test/*.test.js`: `layout` and `singles`). Commits and releases: see the repo-root CLAUDE.md.
 
 ### Testing changes in the real client
 
-Only the pure layout functions have unit tests. The rest is verified by hand against a running Spotify:
+Only the pure functions (layout, singles) have unit tests. The rest is verified by hand against a running Spotify:
 
 1. Copy `album-length.js` to `%APPDATA%\spicetify\Extensions\` (Windows) or `~/.config/spicetify/Extensions/`.
 2. `spicetify apply` — Spotify restarts.
 3. DevTools (`Ctrl+Shift+J`), filter console for `[Album Length]`.
 
-`tests.live.md` holds the live smoke-test checklist (T1–T7: injection, cache population, config defaults, cache clear, hot-reload, footer links, own column). Use the `spicetify-live-test` skill for CDP mechanics (reload xpui, eval against `Spicetify.*`, screenshot) instead of asking the user to click through manually.
+`tests.live.md` holds the live smoke-test checklist (T1–T8: injection, cache population, config defaults, cache clear, hot-reload, footer links, own column, singles). Use the `spicetify-live-test` skill for CDP mechanics (reload xpui, eval against `Spicetify.*`, screenshot) instead of asking the user to click through manually.
 
 ## Architecture
 
@@ -26,7 +26,7 @@ Only the pure layout functions have unit tests. The rest is verified by hand aga
 
 **Two-tier fetch with fallback** (`fetchAlbumSummary`): legacy Cosmos `wg://album/v1/album-app/album/<id>/desktop` first, then `Spicetify.GraphQL.Request(Definitions.getAlbum)`. Newer Spotify builds have dropped the Cosmos endpoint, and the GraphQL `albumUnion` shape varies by schema version — hence `collectTracksLegacy`/`collectTracksGraphQL` both probe several shapes. When Spotify breaks the extension, this is almost always where.
 
-**Caching is permanent by design.** Album durations never change, so `albumDurationCache` (in-memory `Map`) is mirrored to `Spicetify.LocalStorage` under `album-length-cache` with no TTL. `inFlight` dedupes concurrent fetches for the same album id. A `null` value (`SUPPRESS`) is a cached *decision* to hide the badge (one-track single), not a cache miss — don't conflate `null` with "not fetched".
+**Caching is permanent by design.** Album durations never change, so `albumDurationCache` (in-memory `Map`) is mirrored to `Spicetify.LocalStorage` under `album-length-cache` with no TTL. `inFlight` dedupes concurrent fetches for the same album id. One-track singles are stored as `{ms, single: true}`; whether to hide them is decided at display time by `lengthToShow`, never in the cache. A `null` value is a single cached by 1.2.0 or older without its length: it stays hidden while "Hide for singles" is on, and counts as a cache miss once it's off.
 
 **Idempotency is the hard part.** Spotify renders sibling `.main-trackList-trackListRow` elements at near-identical vertical positions (content row + interaction overlay), and rows can nest. Duplicate badges are guarded at four layers, all intentional:
 - `extractAlbumFromRow` — skips an anchor whose `closest(SEL_TRACKLIST_ROW)` isn't this row (nested-row ownership).
@@ -52,7 +52,7 @@ Before simplifying any of these, read the comments above them — each was added
 | Key | Contents |
 |-----|----------|
 | `album-length-config` | JSON `AlbumLengthConfig` — see the typedef at the top of the file |
-| `album-length-cache` | JSON map albumId → duration ms (or `null` for suppressed singles) |
+| `album-length-cache` | JSON map albumId → duration ms, `{ms, single: true}` for a one-track single, or `null` for a single cached by 1.2.0 or older |
 
 Config load is defensive: `normalizeHex`, `normalizeThresholds` (forces ascending order), and `normalizeColors` sanitize whatever is in localStorage against `DEFAULT_CONFIG` before use.
 
