@@ -1609,6 +1609,7 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-position-option {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 10px 12px;
@@ -1626,7 +1627,9 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-position-option input[type="radio"] {
-  display: none;
+  /* Hidden by eye only: display: none would take it out of the tab order. */
+  position: absolute;
+  opacity: 0;
 }
 
 .rym-option-radio {
@@ -1673,6 +1676,7 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-toggle-option {
+  position: relative;
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -1680,7 +1684,9 @@ ${sharedFooterCss(EXT)}
 }
 
 .rym-toggle-option input[type="checkbox"] {
-  display: none;
+  /* Hidden by eye only: display: none would take it out of the tab order. */
+  position: absolute;
+  opacity: 0;
 }
 
 .rym-toggle-switch {
@@ -1717,6 +1723,13 @@ ${sharedFooterCss(EXT)}
 .rym-toggle-option input:checked + .rym-toggle-switch::after {
   left: 25px;
   background: #000;
+}
+
+/* Outside the control, so it looks different from the edge of a switch that is on. */
+.rym-position-option input:focus-visible + .rym-option-radio,
+.rym-toggle-option input:focus-visible + .rym-toggle-switch {
+  outline: 2px solid var(--spice-text, #fff);
+  outline-offset: 2px;
 }
 
 .rym-toggle-label {
