@@ -1,7 +1,7 @@
 {
   "name": "spicetify-extensions",
   "private": true,
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "trustedDependencies": [],
   "scripts": {
     "test": "node tools/test-extensions.mjs && node --test \"tools/test/*.test.mjs\" && node tools/sync-shared.mjs --check && bun run --cwd tools/compat test",
