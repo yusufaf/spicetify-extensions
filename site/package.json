@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Docs hub for yusufaf's Spicetify extensions, published at spicetify.yusufaf.dev.",
   "license": "MIT",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "trustedDependencies": [],
   "scripts": {
     "sync": "node scripts/sync-extensions.mjs",
